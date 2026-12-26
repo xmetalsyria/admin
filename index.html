@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=toolbar-search-expand-1">
+    <link rel="stylesheet" href="css/mob-admin.css?v=virtual-product-lists-2">
     <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-6">
 </head>
 <body class="mob-admin-page">
@@ -513,27 +513,33 @@
             <button class="modal-help-button" id="invoiceSaleHelpToggle" type="button" data-modal-title-action aria-label="شرح تجهيز فاتورة المبيعات" aria-haspopup="dialog" aria-controls="invoiceSaleHelpDialog" aria-expanded="false">؟</button>
             <form id="invoiceSaleForm" novalidate>
                 <section class="invoice-sale-products" aria-labelledby="invoiceProductsTitle">
-                    <div class="invoice-section-heading"><h3 id="invoiceProductsTitle">عملة الفاتورة</h3></div>
+                    <div class="invoice-section-heading"><h3 id="invoiceProductsTitle">عملة عرض الأسعار</h3></div>
                     <div class="invoice-display-options" id="invoiceDisplayOptions" role="radiogroup" aria-label="طريقة عرض أسعار الفاتورة" hidden>
                         <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="secondary"><span id="invoiceSecondaryOnlyLabel">العملة الثانوية فقط</span></label>
                         <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="primary" checked><span>الدولار فقط</span></label>
                         <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="both"><span>الاثنان معًا</span></label>
                     </div>
-                    <div class="invoice-product-picker">
-                        <button class="invoice-product-dropdown-toggle" id="invoiceProductDropdownToggle" type="button" aria-expanded="false" aria-controls="invoiceProductDropdown">
-                            <span class="invoice-product-dropdown-label">اختر المنتجات</span>
-                            <span class="invoice-product-dropdown-chevron" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" focusable="false"><path d="m7 10 5 5 5-5"></path></svg>
-                            </span>
-                        </button>
-                        <div class="invoice-product-dropdown" id="invoiceProductDropdown" hidden>
-                            <div class="invoice-product-search-sticky">
-                                <input id="invoiceProductSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="ابحث عن منتج" aria-label="ابحث عن منتج للفاتورة" data-no-modal-save-dirty>
-                            </div>
-                            <div class="invoice-product-choices" id="invoiceProductChoices" role="group" aria-label="اختر منتجات الفاتورة"></div>
-                        </div>
+                    <div class="invoice-sale-price-tabs" id="invoiceSalePriceTabs" role="tablist" aria-label="نوع سعر البيع">
+                        <button class="invoice-sale-price-tab is-active" id="invoiceBasePriceTab" type="button" role="tab" aria-selected="true" aria-controls="invoiceSalePricePanel" tabindex="0" data-invoice-sale-price-tab="base" data-modal-save-change>سعر أساسي</button>
+                        <button class="invoice-sale-price-tab" id="invoiceSecondPriceTab" type="button" role="tab" aria-selected="false" aria-controls="invoiceSalePricePanel" tabindex="-1" data-invoice-sale-price-tab="second" data-modal-save-change hidden></button>
                     </div>
-                    <div class="invoice-sale-lines" id="invoiceSaleLines"></div>
+                    <div class="invoice-sale-price-panel" id="invoiceSalePricePanel" role="tabpanel" aria-labelledby="invoiceBasePriceTab" tabindex="0">
+                        <div class="invoice-product-picker">
+                            <button class="invoice-product-dropdown-toggle" id="invoiceProductDropdownToggle" type="button" aria-expanded="false" aria-controls="invoiceProductDropdown">
+                                <span class="invoice-product-dropdown-label">اختر المنتجات</span>
+                                <span class="invoice-product-dropdown-chevron" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" focusable="false"><path d="m7 10 5 5 5-5"></path></svg>
+                                </span>
+                            </button>
+                            <div class="invoice-product-dropdown" id="invoiceProductDropdown" hidden>
+                                <div class="invoice-product-search-sticky">
+                                    <input id="invoiceProductSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="ابحث عن منتج" aria-label="ابحث عن منتج للفاتورة" data-no-modal-save-dirty>
+                                </div>
+                                <div class="invoice-product-choices" id="invoiceProductChoices" role="group" aria-label="اختر منتجات الفاتورة"></div>
+                            </div>
+                        </div>
+                        <div class="invoice-sale-lines" id="invoiceSaleLines"></div>
+                    </div>
                 </section>
                 <p class="form-error" id="invoiceSaleError" role="alert"></p>
                 <button class="primary-button" id="continueInvoiceSetup" type="button">متابعة تجهيز الفاتورة</button>
@@ -545,7 +551,7 @@
         <h2 id="invoiceSaleHelpTitle">كيف تعمل فاتورة المبيعات؟</h2>
         <p>استخدم هذا القسم لتسجيل بيع منتجات لزبون وإعداد فاتورة مفصلة باسمه، مع رقم وتاريخ للفاتورة.</p>
         <ol>
-            <li>اختر المنتجات وحدد الكميات والسعر المناسب. لا يمكن تجاوز الكمية المتوفرة في المخزون.</li>
+            <li>اختر السعر الأساسي أو السعر الإضافي مرة واحدة للفاتورة، ثم أضف المنتجات وحدد الكميات. لا يمكن تجاوز الكمية المتوفرة في المخزون.</li>
             <li>تابع لإدخال اسم الزبون، وهو مطلوب، وأضف بياناته الاختيارية أو خصمًا وملاحظة عند الحاجة.</li>
             <li>عاين الفاتورة وتحقق من المنتجات والإجمالي، ثم احفظها أو صدّرها كصورة.</li>
         </ol>
@@ -1108,13 +1114,13 @@
     <script src="js/guest-local-store.js?v=local-image-lifecycle-1"></script>
     <script src="js/local-image-lifecycle.js?v=local-image-lifecycle-1"></script>
     <script src="js/firestore-online-writes.js?v=offline-readonly-2"></script>
-    <script src="js/mob-admin-helpers.js?v=daily-profit-verification-1"></script>
+    <script src="js/mob-admin-helpers.js?v=virtual-product-lists-2"></script>
     <script src="js/user-backup-helpers.js?v=backup-initial-reminder-1"></script>
     <script src="js/pricingHelpers.js?v=pricing-helper-cleanup-1"></script>
     <script src="js/invoice-renderer.js?v=export-footer-bosranos-1"></script>
     <script src="js/purchase-order-helpers.js?v=purchase-order-currency-precision-3"></script>
     <script src="js/purchase-order-renderer.js?v=purchase-order-ux-5"></script>
-    <script src="js/mob-admin.js?v=purchase-order-full-list-1"></script>
+    <script src="js/mob-admin.js?v=virtual-product-lists-2"></script>
     <script src="js/balance-verification.js?v=no-auto-keyboard-1"></script>
 </body>
 </html>

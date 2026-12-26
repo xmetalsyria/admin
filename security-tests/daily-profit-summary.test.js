@@ -163,6 +163,22 @@ test('daily profit verification excludes invoice and operation counters from sal
     assert.equal(helpers.isDailyProfitSaleRecord(null), false);
 });
 
+test('virtual list windows include visible rows, overscan, and measured spacer sizes', () => {
+    const sizes = [10, 20, 30, 40, 50, 60];
+    assert.deepEqual(
+        { ...helpers.virtualListWindow(sizes.length, 35, 25, index => sizes[index], 20, 1, 2) },
+        { start: 1, end: 4, top: 10, bottom: 112 }
+    );
+    assert.deepEqual(
+        { ...helpers.virtualListWindow(0, 0, 100, () => 10, 10, 2, 0) },
+        { start: 0, end: 0, top: 0, bottom: 0 }
+    );
+    const endWindow = helpers.virtualListWindow(10, 10000, 100, () => 20, 20, 2, 4);
+    assert.equal(endWindow.start, 8);
+    assert.equal(endWindow.end, 10);
+    assert.equal(endWindow.bottom, 0);
+});
+
 test('creating a daily summary does not require reconciliation unless prior data may be stale', () => {
     assert.equal(helpers.needsDailyProfitReconciliation({}, false, null, false), false);
     assert.equal(helpers.needsDailyProfitReconciliation({}, true, null, false), false);

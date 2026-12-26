@@ -97,6 +97,12 @@
     var purchaseOrderExpandedLines = Object.create(null);
     var purchaseOrderHistory = [];
     var purchaseOrderProductSortMode = 'stock-asc';
+    var purchaseOrderVirtualItems = [];
+    var purchaseOrderVirtualHeights = new Map();
+    var purchaseOrderVirtualStart = -1;
+    var purchaseOrderVirtualEnd = -1;
+    var purchaseOrderVirtualWidth = 0;
+    var purchaseOrderVirtualFrame = 0;
     var purchaseOrderSupplierName = '';
     var purchaseOrderNote = '';
     var purchaseOrderCurrencyMode = 'primary';
@@ -147,7 +153,7 @@
     var editingInvoice = null;
     var invoiceDraftLines = [];
     var invoiceExpandedLines = Object.create(null);
-    var invoiceProductPriceModes = Object.create(null);
+    var invoiceSalePriceMode = 'base';
     var invoiceDraftNumber = null;
     var invoiceNumberReserved = false;
     var imageExportSequence = 0;
@@ -172,6 +178,12 @@
     var lastCacheSavedAt = 0;
     var offlineReadOnlyMode = false;
     var productElements = new Map();
+    var productVirtualItems = [];
+    var productVirtualHeights = new Map();
+    var productVirtualStart = -1;
+    var productVirtualEnd = -1;
+    var productVirtualWidth = 0;
+    var productVirtualFrame = 0;
     var CACHE_KEY = '';
     var UI_STATE_KEY = '';
     var storageScopeUid = '';
@@ -756,6 +768,14 @@
         managedCategorySelection.clear();
         newCategoryProductSelection.clear();
         productElements.clear();
+        productVirtualItems = [];
+        productVirtualHeights.clear();
+        productVirtualStart = -1;
+        productVirtualEnd = -1;
+        purchaseOrderVirtualItems = [];
+        purchaseOrderVirtualHeights.clear();
+        purchaseOrderVirtualStart = -1;
+        purchaseOrderVirtualEnd = -1;
         inventorySort = 'alphabetical';
         salesHistoryLastDoc = null;
         salesHistoryHasMore = false;
@@ -959,9 +979,9 @@
         var primaryAmount = Number(value) || 0;
         return formatCurrencyAmounts(primaryAmount, primaryAmount * currency.exchangeRate, secondaryCurrencyName());
     }
-    function formatCurrentPriceInline(value, primarySymbolAfterAmount) {
+    function formatCurrentPriceInline(value, primarySymbolAfterAmount, displayMode) {
         var primaryAmount = Number(value) || 0;
-        var mode = secondaryCurrencyEnabled() ? currency.defaultPriceDisplayCurrency : 'primary';
+        var mode = secondaryCurrencyEnabled() ? displayMode || currency.defaultPriceDisplayCurrency : 'primary';
         var secondaryAmount = primaryAmount * currency.exchangeRate;
         if (mode === 'secondary') return esc(secondaryCurrencyName() + ' ' + secondaryPrice(secondaryAmount));
         var primaryDisplay = primarySymbolAfterAmount
@@ -5152,21 +5172,19 @@
     function updateCustomScrollbar() {
         var track = $('customScrollbar'), thumb = $('customScrollbarThumb');
         if (!track || !thumb) return;
-        var cards = Array.from(document.querySelectorAll('.product-card'));
-        if (!cards.length) { track.hidden = true; return; }
-        var firstCard = cards[0];
-        var lastCard = cards[cards.length - 1];
-        var firstRect = firstCard.getBoundingClientRect();
-        var lastRect = lastCard.getBoundingClientRect();
-        var trackTop = Math.max(74, firstRect.top);
-        var trackBottom = Math.min(window.innerHeight - 24, lastRect.bottom);
+        var grid = $('productsGrid');
+        if (!productVirtualItems.length) { track.hidden = true; return; }
+        var gridRect = grid.getBoundingClientRect();
+        var trackTop = Math.max(74, gridRect.top);
+        var trackBottom = Math.min(window.innerHeight - 24, gridRect.bottom);
+        if (trackBottom <= trackTop) { track.hidden = true; return; }
         var trackHeight = Math.max(58, trackBottom - trackTop);
         track.style.top = trackTop + 'px';
         track.style.height = trackHeight + 'px';
         track.hidden = false;
 
-        var contentStart = firstRect.top + window.scrollY;
-        var contentEnd = lastRect.bottom + window.scrollY;
+        var contentStart = gridRect.top + window.scrollY;
+        var contentEnd = gridRect.bottom + window.scrollY;
         var contentHeight = Math.max(1, contentEnd - contentStart);
         var viewportHeight = Math.max(1, window.innerHeight - 24);
         if (contentHeight <= viewportHeight + 80) { thumb.style.height = '0px'; thumb.style.transform = 'translateY(0px)'; track.hidden = true; return; }
@@ -6378,33 +6396,30 @@
             : 'لم نجد منتجات مطابقة لـ ' + highlightedTerm + ' ضمن جميع المنتجات.';
     }
 
-    function renderProducts() {
-        var searchTerm = $('productSearch').value, visible = filterAndSortProducts(searchTerm);
-        updateProductFilterCounts();
-        updateSearchSummary(searchTerm, visible.length);
-        $('productsEmpty').hidden = visible.length !== 0;
-        var visibleIds = new Set(visible.map(function (item) { return item.id; }));
-        productElements.forEach(function (element, id) {
-            if (!visibleIds.has(id)) {
-                element.remove();
-            }
-        });
-        visible.forEach(function (item, index) {
-            var stock = number(item.quantity) || 0, categoryName = productCategoryName(item), productNote = String(item.note || '').trim(), extraSalePrice = secondSalePrice(item);
-            var signature = JSON.stringify([item.name, productNote, categoryName, categoriesEnabled, stock, item.purchasePrice, item.salePrice, extraSalePrice, currency.secondSalePriceEnabled, currency.secondSalePriceName, currency.secondSalePriceMode, currency.secondSalePricePercent, currency.secondaryCurrencyEnabled, currency.secondaryCurrencyName, currency.exchangeRate, currency.defaultPurchaseCurrency, currency.defaultSaleCurrency, currency.defaultPriceDisplayCurrency, item.location, $('productSearch').value, Array.isArray(item.images) ? item.images.map(function (img) { return img && (img.localId || img.url) || (typeof img === 'string' ? img : ''); }).join('|') : '']);
-            var element = productElements.get(item.id);
-            if (!element) { element = document.createElement('article'); element.className = 'product-card'; element.dataset.productId = item.id; productElements.set(item.id, element); }
-            element.classList.toggle('expired-product', stock <= 0);
-            element.classList.toggle('has-second-sale-price', extraSalePrice !== null);
-            if (element.dataset.signature !== signature) {
-                var productImages = Array.isArray(item.images) ? item.images.map(function (img, imageIndex) {
-                    return { image: img, url: productImageUrl(item, img, imageIndex) };
-                }).filter(function (entry) { return Boolean(entry.url); }) : [];
-                var primaryImage = productImages.find(function (entry) { return entry.image && entry.image.isPrimary; }) || productImages[0] || null;
-                element.dataset.signature = signature;
-                element.innerHTML =
+    function renderProductCard(item, index, searchTerm) {
+        var stock = number(item.quantity) || 0;
+        var categoryName = productCategoryName(item);
+        var productNote = String(item.note || '').trim();
+        var extraSalePrice = secondSalePrice(item);
+        var signature = JSON.stringify([item.name, productNote, categoryName, categoriesEnabled, stock, item.purchasePrice, item.salePrice, extraSalePrice, currency.secondSalePriceEnabled, currency.secondSalePriceName, currency.secondSalePriceMode, currency.secondSalePricePercent, currency.secondaryCurrencyEnabled, currency.secondaryCurrencyName, currency.exchangeRate, currency.defaultPurchaseCurrency, currency.defaultSaleCurrency, currency.defaultPriceDisplayCurrency, item.location, searchTerm, Array.isArray(item.images) ? item.images.map(function (img) { return img && (img.localId || img.url) || (typeof img === 'string' ? img : ''); }).join('|') : '']);
+        var element = productElements.get(item.id);
+        if (!element) {
+            element = document.createElement('article');
+            element.className = 'product-card';
+            element.dataset.productId = item.id;
+            productElements.set(item.id, element);
+        }
+        element.classList.toggle('expired-product', stock <= 0);
+        element.classList.toggle('has-second-sale-price', extraSalePrice !== null);
+        if (element.dataset.signature !== signature) {
+            var productImages = Array.isArray(item.images) ? item.images.map(function (img, imageIndex) {
+                return { image: img, url: productImageUrl(item, img, imageIndex) };
+            }).filter(function (entry) { return Boolean(entry.url); }) : [];
+            var primaryImage = productImages.find(function (entry) { return entry.image && entry.image.isPrimary; }) || productImages[0] || null;
+            element.dataset.signature = signature;
+            element.innerHTML =
                 (primaryImage ? '<button class="product-thumb" type="button" data-image-view="' + esc(item.id) + '" aria-label="عرض صورة المنتج"><img src="' + esc(primaryImage.url) + '" alt="' + esc(item.name || 'صورة المنتج') + '"></button>' : '<button class="product-thumb placeholder" type="button" data-image-replace="' + esc(item.id) + '" aria-label="إضافة صورة للمنتج"><span class="product-thumb-placeholder-art" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><rect x="5.5" y="7" width="29" height="26" rx="7" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="25.5" cy="15" r="2.5" fill="currentColor" opacity=".8"/><path d="m8.5 28 8-8 5.2 5.2 3.2-3.2 6.6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/><path d="M12 12h5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" opacity=".55"/></svg></span><span class="product-thumb-add-badge" aria-hidden="true">+</span></button>') +
-                '<div class="product-title-group"><div class="product-title-heading"><span class="product-card-number" aria-hidden="true"></span><h2 class="product-name"><button class="product-edit-trigger" type="button" data-edit-product="' + esc(item.id) + '">' + highlightMatches(item.name || 'منتج', $('productSearch').value) + '</button></h2></div>' + (categoriesEnabled ? '<p class="product-category">الفئة: ' + esc(categoryName) + '</p>' : '') + (productNote ? '<p class="product-note">ملاحظة: ' + esc(productNote) + '</p>' : '') + '</div>' +
+                '<div class="product-title-group"><div class="product-title-heading"><span class="product-card-number" aria-hidden="true"></span><h2 class="product-name"><button class="product-edit-trigger" type="button" data-edit-product="' + esc(item.id) + '">' + highlightMatches(item.name || 'منتج', searchTerm) + '</button></h2></div>' + (categoriesEnabled ? '<p class="product-category">الفئة: ' + esc(categoryName) + '</p>' : '') + (productNote ? '<p class="product-note">ملاحظة: ' + esc(productNote) + '</p>' : '') + '</div>' +
                 '<p class="stock"><span><span class="stock-label">المتوفر:</span> (<strong>' + money(stock) + '</strong>)</span><span class="stock-divider">|</span><span>(<button class="location-label location-edit-trigger" type="button" data-edit-location="' + esc(item.id) + '">مكان القطعة:</button> <strong class="location-value">' + esc(item.location && String(item.location).trim() ? item.location : 'غير محدد') + '</strong>)</span></p>' +
                 '<div class="prices">' +
                 '<div class="price-option purchase-price-option"><span class="price-label-with-profit"><span>شراء</span></span><button class="price-line purchase-price-value" type="button" aria-label="عرض سعر الشراء"><strong>' + formatCurrentPriceCell(item.purchasePrice) + '</strong></button></div>' +
@@ -6412,11 +6427,160 @@
                 (extraSalePrice === null ? '' : '<div class="price-option second-sale-price-option"><span class="price-label-with-profit">' + profitBadge(item.purchasePrice, extraSalePrice) + '<span>' + esc(currency.secondSalePriceName) + '</span></span><button class="price-line price-action second-sale-price" type="button" data-sell-item="' + esc(item.id) + '" data-sell-price="' + esc(extraSalePrice) + '" data-sell-mode="second" ' + (stock <= 0 ? 'disabled' : '') + '><span class="visually-hidden">' + esc(currency.secondSalePriceName + ': ') + '</span><strong>' + formatCurrentPriceCell(extraSalePrice) + '</strong></button></div>') +
                 '</div>' +
                 (stock <= 0 ? '<span class="product-expired-badge">منتهية</span>' : '');
-            }
-            var cardNumber = element.querySelector('.product-card-number');
-            cardNumber.textContent = String(index + 1);
-            $('productsGrid').appendChild(element);
+        }
+        element.querySelector('.product-card-number').textContent = String(index + 1);
+        return element;
+    }
+
+    function renderProductVirtualWindow(force) {
+        var grid = $('productsGrid');
+        var width = grid.clientWidth;
+        if (width && productVirtualWidth && width !== productVirtualWidth) {
+            productVirtualHeights.clear();
+            productVirtualStart = -1;
+            productVirtualEnd = -1;
+        }
+        if (width) productVirtualWidth = width;
+        var gridTop = grid.getBoundingClientRect().top + window.scrollY;
+        var scrollOffset = Math.max(0, window.scrollY - gridTop);
+        var gap = parseFloat(window.getComputedStyle(grid).rowGap) || 0;
+        var range = helpers.virtualListWindow(
+            productVirtualItems.length,
+            scrollOffset,
+            window.innerHeight,
+            function (index) { return productVirtualHeights.get(productVirtualItems[index].id); },
+            210,
+            5,
+            gap
+        );
+        var unchanged = range.start === productVirtualStart && range.end === productVirtualEnd;
+        if (unchanged && !force) {
+            var existingTop = grid.querySelector('.product-virtual-spacer--top');
+            var existingBottom = grid.querySelector('.product-virtual-spacer--bottom');
+            if (existingTop) existingTop.style.height = range.top + 'px';
+            if (existingBottom) existingBottom.style.height = range.bottom + 'px';
+            return;
+        }
+
+        var visibleItems = productVirtualItems.slice(range.start, range.end);
+        var visibleIds = new Set(visibleItems.map(function (item) { return item.id; }));
+        productElements.forEach(function (element, id) {
+            if (visibleIds.has(id)) return;
+            productPriceBlurTimers.forEach(function (timer, priceOption) {
+                if (!element.contains(priceOption)) return;
+                window.clearTimeout(timer);
+                productPriceBlurTimers.delete(priceOption);
+            });
+            element.remove();
+            productElements.delete(id);
         });
+
+        var fragment = document.createDocumentFragment();
+        var topSpacer = null;
+        var bottomSpacer = null;
+        if (range.start > 0) {
+            topSpacer = document.createElement('div');
+            topSpacer.className = 'product-virtual-spacer product-virtual-spacer--top';
+            topSpacer.setAttribute('aria-hidden', 'true');
+            topSpacer.style.height = range.top + 'px';
+            fragment.appendChild(topSpacer);
+        }
+        visibleItems.forEach(function (item, offset) {
+            fragment.appendChild(renderProductCard(item, range.start + offset, $('productSearch').value));
+        });
+        if (range.end < productVirtualItems.length) {
+            bottomSpacer = document.createElement('div');
+            bottomSpacer.className = 'product-virtual-spacer product-virtual-spacer--bottom';
+            bottomSpacer.setAttribute('aria-hidden', 'true');
+            bottomSpacer.style.height = range.bottom + 'px';
+            fragment.appendChild(bottomSpacer);
+        }
+        grid.replaceChildren(fragment);
+        productVirtualStart = range.start;
+        productVirtualEnd = range.end;
+
+        visibleItems.forEach(function (item) {
+            var element = productElements.get(item.id);
+            if (element) productVirtualHeights.set(item.id, element.getBoundingClientRect().height);
+        });
+        var measuredRange = helpers.virtualListWindow(
+            productVirtualItems.length,
+            scrollOffset,
+            window.innerHeight,
+            function (index) { return productVirtualHeights.get(productVirtualItems[index].id); },
+            210,
+            5,
+            gap
+        );
+        if (topSpacer) topSpacer.style.height = measuredRange.top + 'px';
+        if (bottomSpacer) bottomSpacer.style.height = measuredRange.bottom + 'px';
+        if (measuredRange.start !== productVirtualStart || measuredRange.end !== productVirtualEnd) {
+            scheduleProductVirtualRender();
+        }
+    }
+
+    function scheduleProductVirtualRender() {
+        if (productVirtualFrame) return;
+        productVirtualFrame = window.requestAnimationFrame(function () {
+            productVirtualFrame = 0;
+            renderProductVirtualWindow(false);
+        });
+    }
+
+    function productVirtualOffset(index) {
+        var grid = $('productsGrid');
+        var gap = parseFloat(window.getComputedStyle(grid).rowGap) || 0;
+        var offset = 0;
+        for (var itemIndex = 0; itemIndex < index; itemIndex += 1) {
+            offset += (productVirtualHeights.get(productVirtualItems[itemIndex].id) || 210) + (itemIndex ? gap : 0);
+        }
+        return offset;
+    }
+
+    function focusProductVirtualItem(index, lastControl) {
+        var gridTop = $('productsGrid').getBoundingClientRect().top + window.scrollY;
+        window.scrollTo(0, Math.max(0, gridTop + productVirtualOffset(index) - 80));
+        window.requestAnimationFrame(function () {
+            renderProductVirtualWindow(true);
+            var item = productVirtualItems[index];
+            var card = item && productElements.get(item.id);
+            if (!card) return;
+            var controls = card.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+            var target = controls.length ? controls[lastControl ? controls.length - 1 : 0] : null;
+            if (target) target.focus();
+        });
+    }
+
+    function handleProductVirtualKeyboardNavigation(event) {
+        if (event.key !== 'Tab' || !productVirtualItems.length) return;
+        var grid = $('productsGrid');
+        var cards = grid.querySelectorAll('.product-card');
+        if (!cards.length) return;
+        var activeCard = event.target.closest('.product-card');
+        var firstCard = cards[0];
+        var lastCard = cards[cards.length - 1];
+        if (event.shiftKey && activeCard === firstCard && productVirtualStart > 0) {
+            var firstControls = firstCard.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+            if (firstControls.length && event.target === firstControls[0]) {
+                event.preventDefault();
+                focusProductVirtualItem(productVirtualStart - 1, true);
+            }
+        } else if (!event.shiftKey && activeCard === lastCard && productVirtualEnd < productVirtualItems.length) {
+            var lastControls = lastCard.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+            if (lastControls.length && event.target === lastControls[lastControls.length - 1]) {
+                event.preventDefault();
+                focusProductVirtualItem(productVirtualEnd, false);
+            }
+        }
+    }
+
+    function renderProducts() {
+        var searchTerm = $('productSearch').value;
+        productVirtualItems = filterAndSortProducts(searchTerm);
+        updateProductFilterCounts();
+        updateSearchSummary(searchTerm, productVirtualItems.length);
+        $('productsEmpty').hidden = productVirtualItems.length !== 0;
+        renderProductVirtualWindow(true);
     }
 
     function scrollToProductsTop() {
@@ -6685,22 +6849,34 @@
             : 'اختر المنتجات';
     }
 
-    function invoiceProductSaleMode(itemId) {
-        var line = invoiceDraftLines.find(function (entry) { return String(entry.itemId) === String(itemId); });
-        return (line && line.saleMode === 'second') || invoiceProductPriceModes[itemId] === 'second'
-            ? 'second'
-            : 'base';
+    function invoiceProductSalePrice(item, mode) {
+        if (mode === 'second') return secondSalePrice(item);
+        return number(item.salePrice);
     }
 
-    function invoiceProductSalePrice(item, mode) {
-        var extraPrice = mode === 'second' ? secondSalePrice(item) : null;
-        return extraPrice === null ? number(item.salePrice) || 0 : extraPrice;
+    function updateInvoiceSalePriceTabs() {
+        var tabs = $('invoiceSalePriceTabs');
+        var baseTab = $('invoiceBasePriceTab');
+        var secondTab = $('invoiceSecondPriceTab');
+        var panel = $('invoiceSalePricePanel');
+        var hasSecondPrice = currency.secondSalePriceEnabled;
+        tabs.classList.toggle('has-second-price-tab', hasSecondPrice);
+        secondTab.hidden = !hasSecondPrice;
+        secondTab.textContent = currency.secondSalePriceName || 'سعر إضافي';
+        baseTab.classList.toggle('is-active', invoiceSalePriceMode === 'base');
+        secondTab.classList.toggle('is-active', invoiceSalePriceMode === 'second');
+        baseTab.setAttribute('aria-selected', String(invoiceSalePriceMode === 'base'));
+        secondTab.setAttribute('aria-selected', String(invoiceSalePriceMode === 'second'));
+        baseTab.tabIndex = invoiceSalePriceMode === 'base' ? 0 : -1;
+        secondTab.tabIndex = invoiceSalePriceMode === 'second' ? 0 : -1;
+        panel.setAttribute('aria-labelledby', invoiceSalePriceMode === 'second' ? secondTab.id : baseTab.id);
     }
 
     function renderInvoiceProductChoices() {
         var container = $('invoiceProductChoices');
         if (!container) return;
         var previousScrollTop = container.scrollTop;
+        updateInvoiceSalePriceTabs();
         updateInvoiceProductDropdownToggle();
         var searchTerm = $('invoiceProductSearch').value;
         var availableItems = (Array.isArray(items) ? items : []).filter(function (item) {
@@ -6723,54 +6899,45 @@
             var addedQuantity = line ? number(line.quantityInput) : 0;
             var displayedQuantity = addedQuantity === null ? 0 : addedQuantity;
             var remaining = Math.max(0, available - displayedQuantity);
-            var atLimit = (line && addedQuantity === null) || displayedQuantity >= available - 0.000001;
-            var selectedMode = invoiceProductSaleMode(itemId);
-            var extraPrice = secondSalePrice(item);
-            if (selectedMode === 'second' && extraPrice === null) selectedMode = 'base';
-            var priceOptions = extraPrice === null
-                ? ''
-                : '<div class="invoice-product-price-options" role="group" aria-label="اختيار سعر البيع لـ ' +
-                    esc(item.name || 'منتج') + '">' +
-                    '<button class="invoice-product-price-option' + (selectedMode === 'base' ? ' is-active' : '') +
-                    '" type="button" data-modal-save-change data-invoice-sale-price-mode="base" data-invoice-sale-price-item="' + esc(itemId) +
-                    '" aria-pressed="' + String(selectedMode === 'base') + '"' + (selectedMode === 'base' ? ' disabled' : '') +
-                    '>سعر البيع الأساسي</button>' +
-                    '<button class="invoice-product-price-option' + (selectedMode === 'second' ? ' is-active' : '') +
-                    '" type="button" data-modal-save-change data-invoice-sale-price-mode="second" data-invoice-sale-price-item="' + esc(itemId) +
-                    '" aria-pressed="' + String(selectedMode === 'second') + '"' + (selectedMode === 'second' ? ' disabled' : '') +
-                    '>' + esc(currency.secondSalePriceName) + '</button></div>';
+            var selectedPrice = invoiceProductSalePrice(item, invoiceSalePriceMode);
+            var unavailablePrice = selectedPrice === null;
+            var atLimit = (line && addedQuantity === null) || displayedQuantity >= available - 0.000001 || unavailablePrice;
+            var selectedPriceLabel = invoiceSalePriceMode === 'second' ? currency.secondSalePriceName : 'سعر البيع الأساسي';
             return '<article class="invoice-product-choice' + (line ? ' selected' : '') + '">' +
                 '<div class="invoice-product-choice-info"><strong class="invoice-product-choice-name">' + esc(item.name || 'منتج') +
-                    '</strong><small>سعر البيع الأساسي: ' + formatCurrentPriceInline(item.salePrice, true) + '</small>' +
-                    (extraPrice === null ? '' : '<small>' + esc(currency.secondSalePriceName) + ': ' + formatCurrentPriceInline(extraPrice, true) + '</small>') +
+                    '</strong><small' + (unavailablePrice ? ' class="invoice-product-price-unavailable"' : '') + '>' + esc(selectedPriceLabel) + ': ' +
+                    (selectedPrice === null ? 'غير متوفر لهذا المنتج' : formatCurrentPriceInline(selectedPrice, true, invoiceDisplayCurrency)) + '</small>' +
                     '<small>الكمية الحالية: ' + money(available) + '</small><small>الكمية بعد البيع: ' + money(remaining) + '</small></div>' +
                 '<div class="invoice-product-choice-actions">' +
                     '<button class="invoice-product-add' + (line ? ' is-added' : '') + '" type="button" data-modal-save-change data-invoice-add-product="' + esc(itemId) +
                     '" aria-label="' + (line ? 'أضف وحدة أخرى من ' + esc(item.name || 'المنتج') + '؛ المضاف حاليًا ' + esc(money(displayedQuantity)) :
                         'أضف وحدة واحدة من ' + esc(item.name || 'المنتج') + ' إلى الفاتورة') +
                     '" ' + (atLimit ? 'disabled' : '') + '>' +
-                    (line ? 'مضاف +' + money(displayedQuantity) : 'إضافة +1') + '</button></div>' +
-                priceOptions + '</article>';
+                    (unavailablePrice ? 'السعر غير متوفر' : line ? 'مضاف +' + money(displayedQuantity) : 'إضافة +1') + '</button></div></article>';
         }).join('');
         container.scrollTop = previousScrollTop;
     }
 
-    function setInvoiceProductSaleMode(itemId, mode) {
-        var item = items.find(function (entry) { return String(entry.id) === String(itemId); });
-        if (!item || (mode !== 'base' && mode !== 'second') ||
-            (mode === 'second' && secondSalePrice(item) === null) ||
-            invoiceProductSaleMode(itemId) === mode) return;
-        invoiceProductPriceModes[itemId] = mode;
-        var line = invoiceDraftLines.find(function (entry) { return String(entry.itemId) === String(itemId); });
-        if (line) {
+    function setInvoiceSalePriceMode(mode) {
+        if ((mode !== 'base' && mode !== 'second') ||
+            (mode === 'second' && !currency.secondSalePriceEnabled) ||
+            invoiceSalePriceMode === mode) return;
+        invoiceSalePriceMode = mode;
+        invoiceDraftLines.forEach(function (line) {
+            var item = items.find(function (entry) { return String(entry.id) === String(line.itemId); });
+            var selectedPrice = item ? invoiceProductSalePrice(item, mode) : null;
             line.saleMode = mode;
             line.salePriceNameAtSale = mode === 'second' ? currency.secondSalePriceName : null;
-            line.originalUnitPricePrimary = invoiceProductSalePrice(item, mode);
-            line.priceInput = invoiceInputPrice(line.originalUnitPricePrimary, line.priceCurrencyMode || invoiceCurrencyMode);
+            line.originalUnitPricePrimary = selectedPrice;
+            line.priceInput = selectedPrice === null
+                ? ''
+                : invoiceInputPrice(selectedPrice, line.priceCurrencyMode || invoiceCurrencyMode);
             line.priceEdited = false;
-        }
+        });
+        setInvoiceError('');
+        updateInvoiceSalePriceTabs();
         renderInvoiceProductChoices();
-        if (line) renderInvoiceLines();
+        renderInvoiceLines();
     }
 
     function invoiceInputPrice(primaryAmount, mode) {
@@ -6817,6 +6984,9 @@
         if (!item) return ['المنتج لم يعد متاحًا في المخزون.'];
 
         var errors = [];
+        if (invoiceSalePriceMode === 'second' && secondSalePrice(item) === null) {
+            errors.push('لا يتوفر سعر إضافي لهذا المنتج. اختر السعر الأساسي أو احذف المنتج من الفاتورة.');
+        }
         var quantity = number(draftLine.quantityInput);
         var oldLine = invoiceOriginalLine(draftLine.itemId);
         var available = (number(item.quantity) || 0) + (oldLine ? number(oldLine.quantity) || 0 : 0);
@@ -7216,7 +7386,6 @@
     function openInvoiceSale(invoice) {
         editingInvoice = invoice || null;
         invoiceExpandedLines = Object.create(null);
-        invoiceProductPriceModes = Object.create(null);
         invoiceDraftNumber = editingInvoice ? number(editingInvoice.invoiceNumber) : null;
         invoiceNumberReserved = Boolean(editingInvoice);
         invoiceDraftTimestamp = editingInvoice ? timestampValue(editingInvoice.timestamp) : Date.now();
@@ -7236,24 +7405,29 @@
         invoiceDiscountMode = editingInvoice && (editingInvoice.discountMode === 'amount' || editingInvoice.discountMode === 'percentage')
             ? editingInvoice.discountMode
             : null;
-        invoiceDraftLines = editingInvoice && Array.isArray(editingInvoice.invoiceItems)
-            ? editingInvoice.invoiceItems.map(function (line) {
-                return {
-                    itemId: String(line.itemId),
-                    itemName: line.itemName || '',
-                    quantityInput: String(line.quantity),
-                    priceInput: invoiceInputPrice(line.unitPrice, invoiceCurrencyMode),
-                    priceCurrencyMode: invoiceCurrencyMode,
-                    originalUnitPricePrimary: number(line.unitPrice),
-                    priceEdited: false,
-                    saleMode: line.saleMode === 'second' ? 'second' : 'base',
-                    salePriceNameAtSale: line.saleMode === 'second'
-                        ? line.salePriceNameAtSale || currency.secondSalePriceName
-                        : null,
-                    purchasePriceAtTime: helpers.finiteNumber(line.purchasePriceAtTime)
-                };
-            })
+        var existingLines = editingInvoice && Array.isArray(editingInvoice.invoiceItems)
+            ? editingInvoice.invoiceItems
             : [];
+        var inferredMode = editingInvoice && (editingInvoice.invoiceSalePriceMode === 'second' ||
+            (!editingInvoice.invoiceSalePriceMode && existingLines.length > 0 &&
+                existingLines.every(function (line) { return line.saleMode === 'second'; })))
+            ? 'second'
+            : 'base';
+        invoiceSalePriceMode = inferredMode === 'second' && currency.secondSalePriceEnabled ? 'second' : 'base';
+        invoiceDraftLines = existingLines.map(function (line) {
+            return {
+                itemId: String(line.itemId),
+                itemName: line.itemName || '',
+                quantityInput: String(line.quantity),
+                priceInput: invoiceInputPrice(line.unitPrice, invoiceCurrencyMode),
+                priceCurrencyMode: invoiceCurrencyMode,
+                originalUnitPricePrimary: number(line.unitPrice),
+                priceEdited: false,
+                saleMode: invoiceSalePriceMode,
+                salePriceNameAtSale: invoiceSalePriceMode === 'second' ? currency.secondSalePriceName : null,
+                purchasePriceAtTime: helpers.finiteNumber(line.purchasePriceAtTime)
+            };
+        });
         invoiceDiscountEdited = false;
         $('invoiceCustomerName').value = editingInvoice ? editingInvoice.customerName || '' : '';
         $('invoiceCustomerPhone').value = editingInvoice ? editingInvoice.customerPhone || '' : '';
@@ -7431,6 +7605,14 @@
     function addInvoiceProduct(itemId) {
         var item = items.find(function (entry) { return String(entry.id) === String(itemId); });
         if (!item) return;
+        var saleMode = invoiceSalePriceMode;
+        var selectedPrice = invoiceProductSalePrice(item, saleMode);
+        if (selectedPrice === null) {
+            setInvoiceError(saleMode === 'second'
+                ? 'لا يتوفر سعر إضافي لهذا المنتج؛ اختر سعرًا أساسيًا أو منتجًا آخر.'
+                : 'لا يتوفر سعر بيع لهذا المنتج.');
+            return;
+        }
         var stock = number(item.quantity) || 0;
         var oldLine = invoiceOriginalLine(itemId);
         var available = stock + (oldLine ? number(oldLine.quantity) || 0 : 0);
@@ -7449,8 +7631,7 @@
             line.quantityInput = String(Number(Math.min(available, currentQuantity + 1).toFixed(2)));
             invoiceExpandedLines[String(item.id)] = false;
         } else {
-            var saleMode = invoiceProductSaleMode(item.id);
-            var originalPrice = oldLine ? number(oldLine.unitPrice) || 0 : invoiceProductSalePrice(item, saleMode);
+            var originalPrice = oldLine ? number(oldLine.unitPrice) || 0 : selectedPrice;
             var quantity = oldLine
                 ? Math.min(number(oldLine.quantity) || 0, available)
                 : Math.min(1, available);
@@ -7462,10 +7643,8 @@
                 priceCurrencyMode: invoiceCurrencyMode,
                 originalUnitPricePrimary: originalPrice,
                 priceEdited: false,
-                saleMode: oldLine && oldLine.saleMode === 'second' ? 'second' : saleMode,
-                salePriceNameAtSale: oldLine && oldLine.saleMode === 'second'
-                    ? oldLine.salePriceNameAtSale || currency.secondSalePriceName
-                    : saleMode === 'second' ? currency.secondSalePriceName : null,
+                saleMode: saleMode,
+                salePriceNameAtSale: saleMode === 'second' ? currency.secondSalePriceName : null,
                 purchasePriceAtTime: helpers.finiteNumber(oldLine ? oldLine.purchasePriceAtTime : item.purchasePrice)
             };
             invoiceDraftLines.push(line);
@@ -7538,6 +7717,8 @@
             invoiceOrganizerName: $('invoiceOrganizerName').value.trim(),
             invoiceNote: $('invoiceNote').value.trim(),
             invoiceItems: lines,
+            invoiceSalePriceMode: invoiceSalePriceMode,
+            invoiceSalePriceNameAtSale: invoiceSalePriceMode === 'second' ? currency.secondSalePriceName : null,
             discountMode: preparedDiscountMode,
             discountValue: preparedDiscountMode ? Number((number(preparedDiscountMode === 'amount' ? $('invoiceAmountDiscount').value : $('invoicePercentDiscount').value) || 0).toFixed(2)) : 0,
             discountAmount: totals.discountAmount,
@@ -7749,6 +7930,8 @@
             saleId: previousInvoice ? previousInvoice.saleId : makeMobileSaleId(),
             type: 'invoice',
             invoiceItems: prepared.invoiceItems,
+            invoiceSalePriceMode: prepared.invoiceSalePriceMode,
+            invoiceSalePriceNameAtSale: prepared.invoiceSalePriceNameAtSale,
             customerName: prepared.customerName,
             customerPhone: prepared.customerPhone,
             customerAddress: prepared.customerAddress,
@@ -10478,7 +10661,125 @@
         renderPurchaseOrderProductResults();
     }
 
-    function renderPurchaseOrderProductResults() {
+    function renderPurchaseOrderProductWindow(force) {
+        var container = $('purchaseOrderProductResults');
+        var width = container.clientWidth;
+        if (width && purchaseOrderVirtualWidth && width !== purchaseOrderVirtualWidth) {
+            purchaseOrderVirtualHeights.clear();
+            purchaseOrderVirtualStart = -1;
+            purchaseOrderVirtualEnd = -1;
+        }
+        if (width) purchaseOrderVirtualWidth = width;
+        var gap = parseFloat(window.getComputedStyle(container).rowGap) || 0;
+        var range = helpers.virtualListWindow(
+            purchaseOrderVirtualItems.length,
+            container.scrollTop,
+            container.clientHeight || 230,
+            function (index) { return purchaseOrderVirtualHeights.get(purchaseOrderVirtualItems[index].id); },
+            72,
+            4,
+            gap
+        );
+        if (range.start === purchaseOrderVirtualStart && range.end === purchaseOrderVirtualEnd && !force) return;
+        if (!purchaseOrderVirtualItems.length) {
+            container.innerHTML = '<p class="purchase-order-results-empty">' +
+                (String($('purchaseOrderProductSearch').value || '').trim() ? 'لا توجد منتجات مطابقة.' : 'لا توجد منتجات مسجلة في المخزون.') +
+                '</p>';
+            purchaseOrderVirtualStart = 0;
+            purchaseOrderVirtualEnd = 0;
+            return;
+        }
+
+        var visibleItems = purchaseOrderVirtualItems.slice(range.start, range.end);
+        var topSpacer = range.start > 0 ? '<div class="purchase-order-virtual-spacer purchase-order-virtual-spacer--top" aria-hidden="true" style="height:' + range.top + 'px"></div>' : '';
+        var bottomSpacer = range.end < purchaseOrderVirtualItems.length
+            ? '<div class="purchase-order-virtual-spacer purchase-order-virtual-spacer--bottom" aria-hidden="true" style="height:' + range.bottom + 'px"></div>'
+            : '';
+        var rows = visibleItems.map(function (item) {
+            var stock = number(item.quantity) || 0;
+            var code = purchaseOrderProductCode(item);
+            return '<div class="purchase-order-product-result' + (stock <= 0 ? ' is-out-of-stock' : '') + '" data-purchase-product-result="' + esc(item.id) + '"><div><strong>' + esc(item.name || 'منتج') +
+                '</strong><small class="purchase-order-product-price">سعر الشراء: ' + formatCurrentPriceInline(item.purchasePrice, true) +
+                '</small><small>' + (code ? 'الرمز: <bdi dir="auto">' + esc(code) + '</bdi> · ' : '') +
+                'الكمية المتوفرة: ' + esc(money(stock)) +
+                '</small></div><button type="button" data-add-purchase-product="' + esc(item.id) + '">إضافة +1</button></div>';
+        }).join('');
+        container.innerHTML = topSpacer + rows + bottomSpacer;
+        purchaseOrderVirtualStart = range.start;
+        purchaseOrderVirtualEnd = range.end;
+        updatePurchaseOrderProductAddButtons();
+        var renderedRows = new Map();
+        container.querySelectorAll('[data-purchase-product-result]').forEach(function (row) {
+            renderedRows.set(row.dataset.purchaseProductResult, row);
+        });
+        visibleItems.forEach(function (item) {
+            var row = renderedRows.get(String(item.id));
+            if (row) purchaseOrderVirtualHeights.set(item.id, row.getBoundingClientRect().height);
+        });
+        var measuredRange = helpers.virtualListWindow(
+            purchaseOrderVirtualItems.length,
+            container.scrollTop,
+            container.clientHeight || 230,
+            function (index) { return purchaseOrderVirtualHeights.get(purchaseOrderVirtualItems[index].id); },
+            72,
+            4,
+            gap
+        );
+        var measuredTop = container.querySelector('.purchase-order-virtual-spacer--top');
+        var measuredBottom = container.querySelector('.purchase-order-virtual-spacer--bottom');
+        if (measuredTop) measuredTop.style.height = measuredRange.top + 'px';
+        if (measuredBottom) measuredBottom.style.height = measuredRange.bottom + 'px';
+        if (measuredRange.start !== purchaseOrderVirtualStart || measuredRange.end !== purchaseOrderVirtualEnd) {
+            schedulePurchaseOrderProductVirtualRender();
+        }
+    }
+
+    function schedulePurchaseOrderProductVirtualRender() {
+        if (purchaseOrderVirtualFrame) return;
+        purchaseOrderVirtualFrame = window.requestAnimationFrame(function () {
+            purchaseOrderVirtualFrame = 0;
+            renderPurchaseOrderProductWindow(false);
+        });
+    }
+
+    function purchaseOrderVirtualOffset(index) {
+        var container = $('purchaseOrderProductResults');
+        var gap = parseFloat(window.getComputedStyle(container).rowGap) || 0;
+        var offset = 0;
+        for (var itemIndex = 0; itemIndex < index; itemIndex += 1) {
+            offset += (purchaseOrderVirtualHeights.get(purchaseOrderVirtualItems[itemIndex].id) || 72) + (itemIndex ? gap : 0);
+        }
+        return offset;
+    }
+
+    function focusPurchaseOrderVirtualItem(index) {
+        var container = $('purchaseOrderProductResults');
+        container.scrollTop = purchaseOrderVirtualOffset(index);
+        renderPurchaseOrderProductWindow(true);
+        var item = purchaseOrderVirtualItems[index];
+        if (!item) return;
+        var button = Array.from(container.querySelectorAll('[data-add-purchase-product]')).find(function (entry) {
+            return entry.dataset.addPurchaseProduct === String(item.id);
+        });
+        if (button) button.focus();
+    }
+
+    function handlePurchaseOrderVirtualKeyboardNavigation(event) {
+        if (event.key !== 'Tab') return;
+        var container = $('purchaseOrderProductResults');
+        var buttons = container.querySelectorAll('[data-add-purchase-product]');
+        if (!buttons.length) return;
+        if (event.shiftKey && event.target === buttons[0] && purchaseOrderVirtualStart > 0) {
+            event.preventDefault();
+            focusPurchaseOrderVirtualItem(purchaseOrderVirtualStart - 1);
+        } else if (!event.shiftKey && event.target === buttons[buttons.length - 1] &&
+            purchaseOrderVirtualEnd < purchaseOrderVirtualItems.length) {
+            event.preventDefault();
+            focusPurchaseOrderVirtualItem(purchaseOrderVirtualEnd);
+        }
+    }
+
+    function renderPurchaseOrderProductResults(resetScroll) {
         updatePurchaseOrderPickerToggle();
         var search = String($('purchaseOrderProductSearch').value || '').trim().toLocaleLowerCase();
         var matching = items.filter(function (item) {
@@ -10487,22 +10788,14 @@
                 return String(value || '').toLocaleLowerCase().indexOf(search) !== -1;
             });
         });
-        var results = purchaseOrderHelpers.sortProducts(matching, purchaseOrderProductSortMode);
+        purchaseOrderVirtualItems = purchaseOrderHelpers.sortProducts(matching, purchaseOrderProductSortMode);
+        if (resetScroll !== false) $('purchaseOrderProductResults').scrollTop = 0;
+        purchaseOrderVirtualStart = -1;
+        purchaseOrderVirtualEnd = -1;
         $('purchaseOrderPickerStatus').textContent = matching.length
             ? 'عدد المنتجات المطابقة: ' + matching.length
             : '';
-        $('purchaseOrderProductResults').innerHTML = results.length
-            ? results.map(function (item) {
-                var stock = number(item.quantity) || 0;
-                var code = purchaseOrderProductCode(item);
-                return '<div class="purchase-order-product-result' + (stock <= 0 ? ' is-out-of-stock' : '') + '"><div><strong>' + esc(item.name || 'منتج') +
-                    '</strong><small class="purchase-order-product-price">سعر الشراء: ' + formatCurrentPriceInline(item.purchasePrice, true) +
-                    '</small><small>' + (code ? 'الرمز: <bdi dir="auto">' + esc(code) + '</bdi> · ' : '') +
-                    'الكمية المتوفرة: ' + esc(money(stock)) +
-                    '</small></div><button type="button" data-add-purchase-product="' + esc(item.id) + '">إضافة +1</button></div>';
-            }).join('')
-            : '<p class="purchase-order-results-empty">' + (search ? 'لا توجد منتجات مطابقة.' : 'لا توجد منتجات مسجلة في المخزون.') + '</p>';
-        updatePurchaseOrderProductAddButtons();
+        renderPurchaseOrderProductWindow(true);
     }
 
     function setPurchaseOrderTab(tab) {
@@ -12920,6 +13213,7 @@
     });
     window.addEventListener('scroll', function () {
         scheduleUiStateSave();
+        scheduleProductVirtualRender();
         updateCustomScrollbar();
     }, { passive: true });
     function activateRecordsTab(tabName) {
@@ -12999,10 +13293,13 @@
     });
     $('purchaseOrderLoadMore').addEventListener('click', function () { loadPurchaseOrderHistory(false); });
     $('purchaseOrderProductSearch').addEventListener('input', renderPurchaseOrderProductResults);
+    $('purchaseOrderProductResults').addEventListener('scroll', schedulePurchaseOrderProductVirtualRender, { passive: true });
+    $('purchaseOrderProductResults').addEventListener('keydown', handlePurchaseOrderVirtualKeyboardNavigation);
     $('purchaseOrderPickerToggle').addEventListener('click', function () {
         var dropdown = $('purchaseOrderPickerDropdown');
         dropdown.hidden = !dropdown.hidden;
         this.setAttribute('aria-expanded', String(!dropdown.hidden));
+        if (!dropdown.hidden) schedulePurchaseOrderProductVirtualRender();
     });
     document.addEventListener('click', function (event) {
         var picker = document.querySelector('.purchase-order-picker');
@@ -14247,6 +14544,7 @@
             return;
         }
     });
+    $('productsGrid').addEventListener('keydown', handleProductVirtualKeyboardNavigation);
     $('addProductButton').addEventListener('click', function () { openNewProduct(); });
     $('salesHistory').addEventListener('click', async function (event) {
         var dayToggle = event.target.closest('[data-sales-day-toggle]');
@@ -14314,7 +14612,11 @@
         clearTimeout(pageScrollNavigationHideTimer);
         pageScrollNavigationHideTimer = setTimeout(hidePageScrollNavigation, 2000);
     }, { passive: true });
-    window.addEventListener('resize', updateCustomScrollbar);
+    window.addEventListener('resize', function () {
+        scheduleProductVirtualRender();
+        schedulePurchaseOrderProductVirtualRender();
+        updateCustomScrollbar();
+    });
     setupCustomScrollbar();
     setupModalScrollNavigation();
     updateCustomScrollbar();
@@ -14334,6 +14636,24 @@
         if (await exportInvoiceImage(invoicePreviewExportInvoice, this)) closeModal('invoicePreviewModal');
     });
     $('saveInvoiceButton').addEventListener('click', submitInvoice);
+    $('invoiceSalePriceTabs').addEventListener('click', function (event) {
+        var tab = event.target.closest('[data-invoice-sale-price-tab]');
+        if (tab && !tab.hidden) setInvoiceSalePriceMode(tab.dataset.invoiceSalePriceTab);
+    });
+    $('invoiceSalePriceTabs').addEventListener('keydown', function (event) {
+        var tabs = Array.from(this.querySelectorAll('[role="tab"]:not([hidden])'));
+        var index = tabs.indexOf(event.target);
+        if (index < 0) return;
+        var nextIndex = index;
+        if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') nextIndex = (index + tabs.length - 1) % tabs.length;
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        tabs[nextIndex].focus();
+        setInvoiceSalePriceMode(tabs[nextIndex].dataset.invoiceSalePriceTab);
+    });
     $('invoiceProductDropdownToggle').addEventListener('click', function () {
         var dropdown = $('invoiceProductDropdown');
         dropdown.hidden = !dropdown.hidden;
@@ -14348,12 +14668,6 @@
     });
     $('invoiceProductSearch').addEventListener('input', renderInvoiceProductChoices);
     $('invoiceProductChoices').addEventListener('click', function (event) {
-        var priceOption = event.target.closest('[data-invoice-sale-price-mode]');
-        if (priceOption) {
-            event.stopPropagation();
-            setInvoiceProductSaleMode(priceOption.dataset.invoiceSalePriceItem, priceOption.dataset.invoiceSalePriceMode);
-            return;
-        }
         var addButton = event.target.closest('[data-invoice-add-product]');
         if (addButton) {
             event.stopPropagation();
@@ -14464,6 +14778,7 @@
             setInvoiceCurrencyMode(nextEntryCurrency);
             invoiceDisplayCurrency = nextDisplayCurrency;
             updateInvoiceDiscountUi();
+            renderInvoiceProductChoices();
             renderInvoiceLines();
         });
     });

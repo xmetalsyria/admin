@@ -182,6 +182,43 @@
         return Boolean(sale && sale.type !== 'invoice-counter' && sale.type !== 'operation-counter');
     }
 
+    function virtualListWindow(itemCount, scrollOffset, viewportSize, getItemSize, estimatedItemSize, overscan, gap) {
+        var count = Math.max(0, Math.floor(Number(itemCount) || 0));
+        var estimate = Number(estimatedItemSize);
+        if (!Number.isFinite(estimate) || estimate <= 0) estimate = 1;
+        var spacing = Number(gap);
+        if (!Number.isFinite(spacing) || spacing < 0) spacing = 0;
+        var extra = Math.max(0, Math.floor(Number(overscan) || 0));
+        var scroll = Math.max(0, Number(scrollOffset) || 0);
+        var viewport = Math.max(0, Number(viewportSize) || 0);
+        var sizeAt = function (index) {
+            var size = typeof getItemSize === 'function' ? Number(getItemSize(index)) : NaN;
+            return Number.isFinite(size) && size > 0 ? size : estimate;
+        };
+        var first = 0;
+        var offset = 0;
+        while (first < count && offset + sizeAt(first) <= scroll) {
+            offset += sizeAt(first) + spacing;
+            first += 1;
+        }
+        var visibleEnd = scroll + viewport;
+        var last = first;
+        while (last < count && offset < visibleEnd) {
+            offset += sizeAt(last) + spacing;
+            last += 1;
+        }
+        var start = Math.max(0, first - extra);
+        var end = Math.min(count, last + extra);
+        var top = 0;
+        var bottom = 0;
+        for (var index = 0; index < start; index += 1) top += sizeAt(index);
+        if (start > 1) top += spacing * (start - 1);
+        for (var tailIndex = end; tailIndex < count; tailIndex += 1) bottom += sizeAt(tailIndex);
+        var trailingCount = count - end;
+        if (trailingCount > 1) bottom += spacing * (trailingCount - 1);
+        return { start: start, end: end, top: top, bottom: bottom };
+    }
+
     function roundedSummaryNumber(value) {
         var number = finiteNumber(value);
         return Number(((number === null ? 0 : number)).toFixed(10));
@@ -251,6 +288,7 @@
         emptyDailyProfitContribution: emptyDailyProfitContribution,
         dailyProfitContribution: dailyProfitContribution,
         isDailyProfitSaleRecord: isDailyProfitSaleRecord,
+        virtualListWindow: virtualListWindow,
         roundedSummaryNumber: roundedSummaryNumber,
         addDailyProfitContribution: addDailyProfitContribution,
         dailyProfitContributionsMatch: dailyProfitContributionsMatch,
