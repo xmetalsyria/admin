@@ -291,10 +291,6 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 @keyframes toolbar-menu-enter { from { transform: translateY(6px) scale(.98); } to { transform: translateY(0) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .bottom-navigation .toolbar-menu { animation: none; } }
 .toolbar { position: fixed; top: 0; left: 0; right: 0; z-index: 20; width: min(100%, 720px); margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; background: color-mix(in srgb, var(--bg) 96%, transparent); backdrop-filter: blur(14px); } .search-box { position: relative; display: block; flex: 1 1 0; min-width: 0; margin: 0; } .search-icon { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); color: var(--muted); font-size: 1.45rem; line-height: 1; } .search-box input { height: 46px; min-height: 46px; padding-left: 42px; padding-right: 13px; background: var(--surface); }
-.toolbar .theme-toggle-button { display: grid; flex: 0 0 46px; place-items: center; width: 46px; height: 46px; min-height: 46px; padding: 0; border: 1px solid color-mix(in srgb, var(--blue) 32%, var(--line)); border-radius: 13px; background: var(--surface); color: var(--blue); font-size: 1.08rem; box-shadow: 0 3px 12px rgba(0,0,0,.12); transition: transform .18s ease, background-color .2s ease, border-color .2s ease; }
-.toolbar .theme-toggle-button:hover { border-color: var(--blue); background: var(--blue-bg); transform: translateY(-1px); }
-.toolbar .theme-toggle-button:active { transform: scale(.96); }
-.toolbar .theme-toggle-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .product-count { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); margin: 0; padding: 4px 9px; border-radius: 999px; background: var(--blue-bg); color: var(--blue); font-size: .74rem; font-weight: 800; white-space: nowrap; }
 .search-box .search-icon { z-index: 1; }
 .search-clear-button { position: absolute; top: 0; left: 0; z-index: 2; display: grid; place-items: center; width: 48px; height: 46px; min-height: 46px; padding: 0; border: 0; border-radius: 13px 0 0 13px; background: #d32f2f; color: #fff; font-size: 1.65rem; font-weight: 700; line-height: 1; cursor: pointer; }
@@ -747,7 +743,6 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 
 @media (max-width: 380px) {
     .toolbar { gap: 5px; padding-inline: 10px; }
-    .toolbar .theme-toggle-button { width: 46px; min-width: 46px; height: 46px; min-height: 46px; }
     .add-product-button, .toolbar-menu-toggle { width: 42px; min-width: 42px; height: 46px; min-height: 46px; }
     .records-tabs { gap: 3px; }
     .records-tab { font-size: .67rem; }
@@ -1188,7 +1183,6 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 :root[data-theme="dark"] .product-thumb-add-badge { border-color: #172335; background: #5b9be8; color: #10233b; }
 @media (max-width: 380px) {
     .mob-admin-page .toolbar { gap: 4px; padding-inline: 10px; }
-    .mob-admin-page .toolbar .theme-toggle-button { width: 46px; min-width: 46px; height: 46px; min-height: 46px; }
     .mob-admin-page .toolbar .install-button, .mob-admin-page .toolbar .add-product-button { width: 36px; min-width: 36px; height: 46px; min-height: 46px; }
     .mob-admin-page .toolbar .install-button { padding: 0; border-radius: 12px; }
     .mob-admin-page .toolbar .install-button-label { display: none; }

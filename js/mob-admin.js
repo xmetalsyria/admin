@@ -798,20 +798,6 @@
         themeRoot.dataset.theme = currentTheme;
         var themeColor = document.querySelector('meta[name="theme-color"]');
         if (themeColor) themeColor.content = currentTheme === 'dark' ? '#0b1220' : '#f4f7fb';
-        var themeButton = $('themeToggleButton');
-        if (themeButton) {
-            var nextThemeName = currentTheme === 'dark' ? 'الفاتح' : 'الداكن';
-            var themeButtonLabel = themePreference === 'system'
-                ? 'المظهر حسب الجهاز؛ التبديل إلى الوضع ' + nextThemeName
-                : 'التبديل إلى الوضع ' + nextThemeName;
-            themeButton.innerHTML = themePreference === 'system'
-                ? '<i class="fas fa-circle-half-stroke" aria-hidden="true"></i>'
-                : currentTheme === 'dark'
-                    ? '<i class="fas fa-sun" aria-hidden="true"></i>'
-                    : '<i class="fas fa-moon" aria-hidden="true"></i>';
-            themeButton.setAttribute('aria-label', themeButtonLabel);
-            themeButton.title = themeButtonLabel;
-        }
         var select = $('themeModeSelect');
         if (select && select.value !== themePreference) {
             select.value = themePreference;
@@ -14012,9 +13998,6 @@
     $('backupReminderInterval').addEventListener('change', saveBackupScheduleSettings);
     $('themeModeSelect').addEventListener('change', function () {
         applyMobileTheme(this.value, true);
-    });
-    $('themeToggleButton').addEventListener('click', function () {
-        applyMobileTheme(currentTheme === 'dark' ? 'light' : 'dark', true);
     });
     $('settingsModalTabs').addEventListener('click', function (event) {
         var tab = event.target.closest('[data-settings-tab]');
