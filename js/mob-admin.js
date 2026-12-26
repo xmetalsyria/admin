@@ -10487,12 +10487,10 @@
                 return String(value || '').toLocaleLowerCase().indexOf(search) !== -1;
             });
         });
-        var results = purchaseOrderHelpers.sortProducts(matching, purchaseOrderProductSortMode).slice(0, 60);
-        $('purchaseOrderPickerStatus').textContent = matching.length > results.length
-            ? 'يعرض أول ' + results.length + ' منتج؛ استخدم البحث لتضييق النتائج.'
-            : matching.length
-                ? 'عدد المنتجات المطابقة: ' + matching.length
-                : '';
+        var results = purchaseOrderHelpers.sortProducts(matching, purchaseOrderProductSortMode);
+        $('purchaseOrderPickerStatus').textContent = matching.length
+            ? 'عدد المنتجات المطابقة: ' + matching.length
+            : '';
         $('purchaseOrderProductResults').innerHTML = results.length
             ? results.map(function (item) {
                 var stock = number(item.quantity) || 0;

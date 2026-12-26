@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v542';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v543';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -28,7 +28,7 @@ const APP_SHELL = [
     './js/invoice-renderer.js?v=export-footer-bosranos-1',
     './js/purchase-order-helpers.js?v=purchase-order-currency-precision-3',
     './js/purchase-order-renderer.js?v=purchase-order-ux-5',
-    './js/mob-admin.js?v=toolbar-search-expand-1',
+    './js/mob-admin.js?v=purchase-order-full-list-1',
     './js/balance-verification.js?v=no-auto-keyboard-1',
     './js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1',
     './js/guest-local-store.js?v=local-image-lifecycle-1',
