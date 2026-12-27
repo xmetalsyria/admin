@@ -46,14 +46,6 @@
         return new Intl.DateTimeFormat('ar-SY', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
     }
 
-    function showMessage(message, type) {
-        var messageElement = $('inventoryCountMessage');
-        messageElement.textContent = message || '';
-        messageElement.hidden = !message;
-        messageElement.classList.toggle('is-warning', type === 'warning');
-        messageElement.classList.toggle('is-success', type === 'success');
-    }
-
     function showError(message) {
         var errorElement = $('inventoryCountError');
         errorElement.textContent = message || '';
@@ -61,7 +53,6 @@
     }
 
     function clearFeedback() {
-        showMessage('');
         showError('');
     }
 
@@ -165,28 +156,35 @@
     function formatCapital(summary, currencySession) {
         var primary = formatMoney(summary.capitalPrimary) + ' $';
         var rate = helpers.finiteNumber(currencySession.exchangeRate);
-        if (!currencySession.secondaryCurrencyEnabled || rate === null || rate <= 0) return escapeHtml(primary);
+        if (!currencySession.secondaryCurrencyEnabled || rate === null || rate <= 0) {
+            return '<span dir="auto">' + escapeHtml(primary) + '</span>';
+        }
         var secondary = Math.round(summary.capitalPrimary * rate);
-        return escapeHtml(primary) + '<br><span>' + escapeHtml(formatNumber(secondary) + ' ' + getCurrencyLabel(currencySession)) + '</span>';
+        return '<span dir="auto">' + escapeHtml(primary) + '</span>' +
+            '<span class="inventory-count-summary-capital-separator" aria-hidden="true">·</span>' +
+            '<span dir="auto">' + escapeHtml(formatNumber(secondary) + ' ' + getCurrencyLabel(currencySession)) + '</span>';
     }
 
     function renderSummary(containerId) {
         var container = $(containerId);
         var summary = helpers.summarizeEntries(entries);
-        var currencySession = session || {};
-        var capitalNote = summary.missingCostProducts
-            ? 'لا يشمل ' + formatNumber(summary.missingCostProducts) + ' منتجات بلا سعر شراء'
-            : 'بحسب تكلفة الشراء المسجلة عند بدء الجرد';
+        var differencesClass = summary.differences
+            ? ' inventory-count-summary-card--differences-active'
+            : '';
         container.innerHTML =
-            '<article class="inventory-count-summary-card"><span>المنتجات المجردة</span><strong>' +
+            '<article class="inventory-count-summary-card inventory-count-summary-card--products"><span class="inventory-count-summary-label"><i class="fas fa-boxes-stacked" aria-hidden="true"></i>المنتجات</span><strong><bdi dir="ltr">' +
                 formatNumber(summary.countedProducts) + ' / ' + formatNumber(summary.totalProducts) +
-                '</strong><small>' + escapeHtml(stockScopeLabel(currencySession.stockScope)) + ' · المستبعدة ' + formatNumber(summary.excludedProducts) + '</small></article>' +
-            '<article class="inventory-count-summary-card"><span>القطع التي تم عدّها</span><strong>' +
-                formatNumber(summary.countedPieces) + '</strong><small>قطعة في المنتجات المؤكدة</small></article>' +
-            '<article class="inventory-count-summary-card"><span>رأس المال المحصى</span><strong>' +
-                formatCapital(summary, currencySession) + '</strong><small>' + escapeHtml(capitalNote) + '</small></article>' +
-            '<article class="inventory-count-summary-card"><span>فروقات الكمية</span><strong>' +
-                formatNumber(summary.differences) + '</strong><small>منتج يختلف عن الرصيد المسجل</small></article>';
+                '</bdi></strong>' +
+                (summary.excludedProducts ? '<small>مستبعدة: ' + formatNumber(summary.excludedProducts) + '</small>' : '') +
+                '</article>' +
+            '<article class="inventory-count-summary-card inventory-count-summary-card--pieces"><span class="inventory-count-summary-label"><i class="fas fa-cubes" aria-hidden="true"></i>القطع</span><strong>' +
+                formatNumber(summary.countedPieces) + '</strong></article>' +
+            '<article class="inventory-count-summary-card inventory-count-summary-card--capital"><span class="inventory-count-summary-label"><i class="fas fa-wallet" aria-hidden="true"></i>رأس المال</span><strong class="inventory-count-summary-capital">' +
+                formatCapital(summary, session || {}) + '</strong>' +
+                (summary.missingCostProducts ? '<small>بلا سعر شراء: ' + formatNumber(summary.missingCostProducts) + '</small>' : '') +
+                '</article>' +
+            '<article class="inventory-count-summary-card inventory-count-summary-card--differences' + differencesClass + '"><span class="inventory-count-summary-label"><i class="fas fa-arrows-left-right" aria-hidden="true"></i>الفروقات</span><strong>' +
+                formatNumber(summary.differences) + '</strong></article>';
         return summary;
     }
 
@@ -227,13 +225,6 @@
             wrapper.appendChild(card);
         });
         list.appendChild(wrapper);
-    }
-
-    function stockScopeLabel(scope) {
-        if (scope === 'zero') return 'صفرية المخزون فقط';
-        if (scope === 'all') return 'جميع المنتجات';
-        if (scope === 'available') return 'المتوفرة فقط';
-        return 'نطاق سابق';
     }
 
     function renderCountProgress(summary) {
@@ -463,6 +454,7 @@
                 : '<button type="button" data-count-action="next">التالي <i class="fas fa-arrow-left" aria-hidden="true"></i></button>') +
             '</div>';
         $('inventoryCountProduct').innerHTML =
+            navigation +
             '<div class="inventory-count-expected"><div class="inventory-count-product-info">' +
             '<div class="inventory-count-product-name-slot"><h2 class="inventory-count-product-name" title="' +
             escapeHtml(entry.name) + '">' + escapeHtml(entry.name) + '</h2></div>' +
@@ -475,7 +467,7 @@
             escapeHtml(rackLocationLabel ? 'مكان القطعة: ' + rackLocationLabel : 'بلا رقم رف') + '</span>' +
             '<div class="inventory-count-expected-quantity"><span>الكمية المسجلة حاليًا</span><strong>' +
             escapeHtml(formatNumber(entry.expectedQuantity)) + '</strong><span>قطعة</span></div></div></div>' +
-            conflictMessage + productCount + actionMarkup + navigation;
+            conflictMessage + productCount + actionMarkup;
         if (editingEntryId === entry.id) {
             window.requestAnimationFrame(function () {
                 var input = $('inventoryActualQuantity');
@@ -660,7 +652,6 @@
                         (Number(first.updatedAt) || Number(first.createdAt) || 0);
                 });
                 renderHome();
-                showMessage('توجد جلسة جرد محفوظة. استكملها أو ألغها قبل بدء جلسة جديدة.', 'warning');
                 return;
             }
 
@@ -756,7 +747,6 @@
             });
             sessions = [];
             renderCurrentSession();
-            showMessage('بدأ الجرد. الرصيد المعروض لقطة عند بدء الجلسة؛ يفضّل إيقاف حركات المخزون حتى الاعتماد.', 'warning');
         } catch (error) {
             console.error('Unable to start inventory count:', error);
             showError(error && error.message ? error.message : 'تعذر بدء جلسة الجرد.');
@@ -790,7 +780,6 @@
                 entries = [];
             }
             renderHome();
-            showMessage('أُلغيت جلسة الجرد دون تغيير المخزون.', 'success');
         } catch (error) {
             console.error('Unable to abandon inventory count session:', error);
             showError(error && error.message ? error.message : 'تعذر إلغاء الجلسة.');
@@ -995,7 +984,6 @@
             session.currentIndex = entry.sequence;
             editingEntryId = '';
             renderCountWork();
-            showMessage('تم تحديث الرصيد المتوقع. أعد عدّ المنتج الآن.', 'warning');
         } catch (error) {
             console.error('Unable to refresh conflicted inventory product:', error);
             showError(error && error.message ? error.message : 'تعذر إعادة فحص المنتج.');
@@ -1171,13 +1159,6 @@
                 var result = await applyEntryChunk(candidates, reference);
                 if (result.conflicts && result.conflicts.length) {
                     await markApplyConflicts(result.conflicts, reference);
-                    var appliedCount = entries.filter(function (entry) { return entry.status === 'applied'; }).length;
-                    showMessage(
-                        appliedCount
-                            ? 'تم اعتماد ' + formatNumber(appliedCount) + ' منتجًا قبل اكتشاف تعارض. أعد عدّ المنتج المحدد ثم استكمل الاعتماد.'
-                            : 'تغير رصيد منتج أثناء الجرد. أعد عدّه قبل اعتماد النتائج.',
-                        'warning'
-                    );
                     editingEntryId = '';
                     renderCountWork();
                     return;
@@ -1490,8 +1471,6 @@
                             console.error('Unable to open inventory review:', error);
                             showError('تعذر فتح المراجعة. حاول مجددًا.');
                         });
-                    } else {
-                        showMessage('هذا آخر منتج غير مكتمل. أكمل عدّه أو عُد إلى منتج مؤجل.', 'warning');
                     }
                 } else {
                     updateSessionPosition(nextIndex);

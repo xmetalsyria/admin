@@ -28,7 +28,7 @@
     <title>جرد المخزون - إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
     <link rel="stylesheet" href="css/mob-admin.css?v=rack-location-fields-1">
-    <link rel="stylesheet" href="css/inventory-count.css?v=inventory-progress-dock-2">
+    <link rel="stylesheet" href="css/inventory-count.css?v=inventory-summary-cards-3">
 </head>
 <body class="mob-admin-page inventory-count-page">
     <header class="inventory-count-header">
@@ -46,7 +46,6 @@
         </section>
 
         <section class="inventory-count-app" id="inventoryCountApp" hidden>
-            <p class="inventory-count-message" id="inventoryCountMessage" role="status" aria-live="polite" hidden></p>
             <p class="inventory-count-error" id="inventoryCountError" role="alert" hidden></p>
 
             <section class="inventory-count-home" id="inventoryCountHome" hidden>
@@ -97,8 +96,8 @@
             </section>
 
             <section class="inventory-count-work" id="inventoryCountWork" hidden>
-                <article class="inventory-count-product-card" id="inventoryCountProduct"></article>
                 <div class="inventory-count-summary" id="inventoryCountSummary"></div>
+                <article class="inventory-count-product-card" id="inventoryCountProduct"></article>
                 <div class="inventory-count-progress">
                     <div class="inventory-count-progress-label"><strong id="inventoryProgressText"></strong><span id="inventoryProgressPercent"></span></div>
                     <div class="inventory-count-progress-track"><span id="inventoryProgressBar"></span></div>
@@ -151,6 +150,6 @@
     <script src="js/firestore-online-writes.js?v=account-gate-removal-1"></script>
     <script src="js/mob-admin-helpers.js?v=rack-number-normalization-1"></script>
     <script src="js/inventory-count-helpers.js?v=rack-grouping-1"></script>
-    <script src="js/inventory-count.js?v=shared-session-count-1"></script>
+    <script src="js/inventory-count.js?v=inventory-summary-cards-3"></script>
 </body>
 </html>
