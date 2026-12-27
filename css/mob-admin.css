@@ -226,11 +226,21 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 :root[data-theme="light"] .guest-trial-banner p { color: var(--muted); }
 .app-shell { width: min(100%, 720px); min-height: 100dvh; margin: auto; padding: calc(max(18px, env(safe-area-inset-top)) + 72px) 10px calc(80px + env(safe-area-inset-bottom)); }
 .app-shell.has-guest-trial { padding-bottom: calc(152px + env(safe-area-inset-bottom)); }
-.offline-readonly-banner { display: flex; align-items: center; gap: 9px; margin: 0 0 26px; padding: 11px 13px; border: 1px solid #e6a23c; border-radius: 13px; background: #fff7e6; color: #82530a; font-size: .78rem; font-weight: 700; line-height: 1.5; }
-.offline-readonly-banner[hidden] { display: none; }
-.offline-readonly-banner i { flex: 0 0 auto; font-size: 1rem; }
-.offline-readonly-banner small { margin-inline-start: auto; font-size: .66rem; font-weight: 600; white-space: nowrap; }
-:root[data-theme="dark"] .offline-readonly-banner { border-color: #93651f; background: #382a12; color: #ffda8b; }
+.app-problem-wrap { position: relative; flex: 0 0 auto; align-self: center; }
+.app-problem-wrap[hidden] { display: none; }
+.app-problem-button { position: relative; display: grid; place-items: center; width: 46px; height: 46px; min-height: 46px; padding: 0; border: 1px solid #fecaca; border-radius: 12px; background: #dc2626; color: #fff; font-size: 1.15rem; box-shadow: 0 6px 16px rgba(220,38,38,.24); cursor: pointer; }
+.app-problem-button::after { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border: 2px solid #fff; border-radius: 50%; background: #fbbf24; content: ""; }
+.app-problem-button:hover { background: #b91c1c; }
+.app-problem-button:active { transform: scale(.96); }
+.app-problem-button:focus-visible { outline: 3px solid rgba(220,38,38,.24); outline-offset: 2px; }
+.app-problem-popover { position: fixed; top: calc(max(18px, env(safe-area-inset-top)) + 54px); right: 12px; z-index: 32; width: min(290px, calc(100vw - 24px)); padding: 12px 13px; border: 1px solid #fecaca; border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 14px 34px rgba(15,23,42,.22); animation: app-problem-enter .16s ease-out both; }
+.app-problem-popover[hidden] { display: none; }
+.app-problem-popover strong { display: block; margin: 0 0 4px; color: #dc2626; font-size: .78rem; }
+.app-problem-popover p { margin: 0; font-size: .74rem; line-height: 1.65; }
+:root[data-theme="dark"] .app-problem-button { border-color: #7f1d1d; background: #ef4444; }
+:root[data-theme="dark"] .app-problem-popover { border-color: #7f1d1d; }
+:root[data-theme="dark"] .app-problem-popover strong { color: #f87171; }
+@keyframes app-problem-enter { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .app-footer { display: grid; justify-items: center; gap: 5px; margin-top: 20px; padding: 10px 4px 2px; border-top: 1px solid var(--line); color: var(--muted); font-size: .64rem; }
 .app-shell.has-guest-trial .app-footer { margin-bottom: 32px; }
 .app-footer, .app-footer * { font-size: .64rem; font-weight: 400; }
@@ -1187,6 +1197,7 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 @media (max-width: 380px) {
     .mob-admin-page .toolbar { gap: 4px; padding-inline: 10px; }
     .mob-admin-page .toolbar .install-button, .mob-admin-page .toolbar .add-product-button { width: 36px; min-width: 36px; height: 46px; min-height: 46px; }
+    .mob-admin-page .toolbar .app-problem-button { width: 36px; min-width: 36px; height: 46px; min-height: 46px; }
     .mob-admin-page .toolbar .install-button { padding: 0; border-radius: 12px; }
     .mob-admin-page .toolbar .install-button-label { display: none; }
     .bottom-navigation { gap: 0; padding-right: 4px; padding-left: 4px; }

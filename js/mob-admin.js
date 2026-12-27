@@ -4733,23 +4733,59 @@
         clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
     }
 
+    function closeAppProblem() {
+        var popover = $('appProblemPopover');
+        var button = $('appProblemButton');
+        if (popover) popover.hidden = true;
+        if (button) button.setAttribute('aria-expanded', 'false');
+    }
+
+    function setAppProblem(message) {
+        var wrap = $('appProblemWrap');
+        var problemMessage = $('appProblemMessage');
+        var text = String(message || 'تعذر تحميل جزء من التطبيق؛ تحقق من الاتصال والصلاحيات ثم حاول مجددًا.');
+        if (problemMessage) problemMessage.textContent = text;
+        if (wrap) wrap.hidden = false;
+        var button = $('appProblemButton');
+        if (button) button.setAttribute('aria-label', text);
+    }
+
+    function clearAppProblem() {
+        var wrap = $('appProblemWrap');
+        closeAppProblem();
+        if (wrap) wrap.hidden = true;
+    }
+
+    var appProblemButton = $('appProblemButton');
+    if (appProblemButton) {
+        appProblemButton.addEventListener('click', function (event) {
+            event.stopPropagation();
+            var popover = $('appProblemPopover');
+            if (!popover) return;
+            var opening = popover.hidden;
+            popover.hidden = !opening;
+            appProblemButton.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        });
+    }
+    document.addEventListener('pointerdown', function (event) {
+        var wrap = $('appProblemWrap');
+        if (wrap && !wrap.contains(event.target)) closeAppProblem();
+    });
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') closeAppProblem();
+    });
+
     function setOfflineReadOnlyMode(offline, messageOverride) {
         offlineReadOnlyMode = Boolean(offline);
-        var banner = $('offlineReadonlyBanner');
-        if (!banner) return;
         var user = auth && auth.currentUser;
         var show = offlineReadOnlyMode && user && !user.isAnonymous && activeAuthUid === user.uid;
-        banner.hidden = !show;
         if (show) {
-            var message = $('offlineReadonlyMessage');
-            if (message) message.textContent = messageOverride || (navigator.onLine === false
+            var message = messageOverride || (navigator.onLine === false
                 ? 'لا يوجد اتصال بالإنترنت.'
                 : 'تعذر التحقق من الاتصال؛ البيانات للقراءة فقط.');
-            var time = $('offlineLastSyncTime');
-            var timestamp = lastSyncAt || lastCacheSavedAt;
-            if (time) time.textContent = timestamp
-                ? 'آخر تحديث: ' + new Date(timestamp).toLocaleString('ar')
-                : 'لا توجد بيانات محفوظة بعد';
+            setAppProblem(message);
+        } else if (!offlineReadOnlyMode) {
+            clearAppProblem();
         }
     }
 
@@ -4766,7 +4802,9 @@
 
     window.addEventListener('idara:offline-write-blocked', function (event) {
         setOfflineReadOnlyMode(true);
-        notify(event.detail && event.detail.message || 'انقطع الاتصال بالإنترنت؛ لم يتم إرسال التغيير.');
+        var message = event.detail && event.detail.message || 'انقطع الاتصال بالإنترنت؛ لم يتم إرسال التغيير.';
+        setAppProblem(message);
+        notify(message);
     });
 
     window.addEventListener('idara:online-write-confirmed', function () {
@@ -4774,6 +4812,9 @@
     });
 
     window.addEventListener('offline', function () {
+        setAppProblem(navigator.onLine === false
+            ? 'لا يوجد اتصال بالإنترنت.'
+            : 'تعذر التحقق من الاتصال.');
         if (auth && auth.currentUser && !auth.currentUser.isAnonymous) setOfflineReadOnlyMode(true);
     });
 
@@ -14846,7 +14887,9 @@
                     }
                 } else {
                     console.error('Unable to load account data:', error);
-                    notify(error && error.message ? error.message : 'تعذر تحميل بيانات الحساب.');
+                    var loadErrorMessage = error && error.message ? error.message : 'تعذر تحميل بيانات الحساب.';
+                    setAppProblem(loadErrorMessage);
+                    notify(loadErrorMessage);
                 }
             }
         } else if (authStateObserved || authStateResolved) {
