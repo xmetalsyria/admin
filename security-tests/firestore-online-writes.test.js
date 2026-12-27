@@ -133,7 +133,7 @@ test('a write interrupted after sending is not queued or retried when connectivi
     assert.equal(harness.calls.length, 1);
 });
 
-test('writes remain blocked until cached account access is revalidated online', async () => {
+test('writes remain blocked while connection state disallows writes', async () => {
     const harness = createHarness({ canWrite: () => false });
     const reference = harness.writer.wrapCollection(harness.collectionReference('users/u1/items')).doc('item-1');
 

@@ -14,9 +14,7 @@
     var lastSyncVersionCheckAt = 0;
     var syncVersionCheckGeneration = 0;
     var syncVersionCheckInFlight = false;
-    var lastAccountAccessCheckAt = 0;
     var SYNC_VERSION_CHECK_INTERVAL = 5 * 60 * 1000;
-    var ACCOUNT_ACCESS_CHECK_INTERVAL = 10 * 60 * 1000;
     function activeDatabase() {
         var user = auth && auth.currentUser;
         if (!user || !user.uid) throw new Error('يلزم تسجيل الدخول قبل الوصول إلى بيانات الحساب.');
@@ -78,8 +76,6 @@
     var accountProfileLoadError = '';
     var STORAGE_PREFIX = 'xmetalMobAdmin:' + window.firebaseProjectId + ':';
     var MOBILE_THEME_KEY = 'xmetalMobAdminTheme:' + window.firebaseProjectId;
-    var OFFLINE_ACCESS_KEY = 'offline-access-v1';
-    var OFFLINE_ACCESS_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
     var themePreference = ['system', 'light', 'dark'].indexOf(document.documentElement.dataset.themePreference) !== -1
         ? document.documentElement.dataset.themePreference
         : 'system';
@@ -647,26 +643,6 @@
         if (!uid) throw new Error('لا يتوفر حساب لحفظ اسم المنتج محليًا.');
         localStorage.setItem(lastAddedProductNameKey(uid), String(name || ''));
     }
-    function offlineAccessStateKey(uid) {
-        return localStateKey(OFFLINE_ACCESS_KEY, uid);
-    }
-    async function saveOfflineApproval(uid) {
-        await window.XMetalGuestLocalStore.setLocalState(uid, offlineAccessStateKey(uid), {
-            uid: uid,
-            status: 'approved',
-            verifiedAt: Date.now()
-        });
-    }
-    async function readOfflineApproval(uid) {
-        var state = await window.XMetalGuestLocalStore.getLocalState(uid, offlineAccessStateKey(uid));
-        if (!state || state.uid !== uid || state.status !== 'approved') return false;
-        var verifiedAt = Number(state.verifiedAt);
-        return Number.isFinite(verifiedAt) && verifiedAt <= Date.now() &&
-            Date.now() - verifiedAt <= OFFLINE_ACCESS_MAX_AGE;
-    }
-    async function clearOfflineApproval(uid) {
-        await window.XMetalGuestLocalStore.deleteLocalState(uid, offlineAccessStateKey(uid));
-    }
     function isNetworkAccessError(error) {
         if (navigator.onLine === false) return true;
         var code = String(error && error.code || '').toLowerCase();
@@ -703,7 +679,6 @@
         lastSyncVersionCheckAt = 0;
         syncVersionCheckGeneration += 1;
         syncVersionCheckInFlight = false;
-        lastAccountAccessCheckAt = 0;
         pendingRegistrationProfile = null;
         dataLoaded = false;
         items = [];
@@ -4763,7 +4738,7 @@
         var banner = $('offlineReadonlyBanner');
         if (!banner) return;
         var user = auth && auth.currentUser;
-        var show = offlineReadOnlyMode && user && !user.isAnonymous && approvedAuthUid === user.uid;
+        var show = offlineReadOnlyMode && user && !user.isAnonymous && activeAuthUid === user.uid;
         banner.hidden = !show;
         if (show) {
             var message = $('offlineReadonlyMessage');
@@ -4782,7 +4757,7 @@
         if (isGuestTrialUser() || (navigator.onLine !== false && !offlineReadOnlyMode)) return;
         var message = navigator.onLine === false
             ? 'انقطع الاتصال بالإنترنت؛ لم يتم إرسال التغيير.'
-            : 'تعذر التحقق من الاتصال أو صلاحية الحساب؛ لم يتم إرسال التغيير.';
+            : 'تعذر الاتصال؛ لم يتم إرسال التغيير.';
         var error = new Error(message);
         error.code = 'offline/unavailable';
         window.dispatchEvent(new CustomEvent('idara:offline-write-blocked', { detail: { message: message } }));
@@ -4799,13 +4774,12 @@
     });
 
     window.addEventListener('offline', function () {
-        clearAuthReconnectRetry();
         if (auth && auth.currentUser && !auth.currentUser.isAnonymous) setOfflineReadOnlyMode(true);
     });
 
     window.addEventListener('online', function () {
         if (!auth || !auth.currentUser) return;
-        clearAuthReconnectRetry();
+        setOfflineReadOnlyMode(false);
         var currentUser = auth.currentUser;
         window.setTimeout(function () {
             if (isCurrentAuthUser(currentUser.uid)) applyAuthState(currentUser, true);
@@ -10417,12 +10391,12 @@
         } catch (error) { notify(error.message || 'تعذر إلغاء البيع'); }
     }
 
-    function startBackgroundAccountRefresh(user, forceRefresh) {
-        if (!user || user.isAnonymous || approvedAuthUid !== user.uid ||
+    function startBackgroundDataRefresh(user, forceRefresh) {
+        if (!user || user.isAnonymous || activeAuthUid !== user.uid ||
             offlineReadOnlyMode || navigator.onLine === false) return;
         var refreshUid = user.uid;
         refreshPrimaryData(Boolean(forceRefresh)).then(function () {
-            if (!isCurrentAuthUser(refreshUid) || approvedAuthUid !== refreshUid) return;
+            if (!isCurrentAuthUser(refreshUid) || activeAuthUid !== refreshUid) return;
             if (!$('historyModal').hidden && activeRecordsTab === 'sales' &&
                 (!salesHistoryLoaded || salesHistoryStale)) {
                 return loadSalesHistory(true);
@@ -10822,8 +10796,8 @@
         if (purchaseOrderSaving || purchaseOrderExporting || purchaseOrderStarting) return false;
         if (purchaseOrderDirty && !window.confirm('ستُفقد التغييرات غير المحفوظة في الطلب الحالي. هل تريد بدء طلب جديد؟')) return false;
         var currentUser = auth && auth.currentUser;
-        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
-            notify('سجّل الدخول إلى حساب مصرح به لإنشاء طلب شراء.');
+        if (!currentUser || !currentUser.uid || activeAuthUid !== currentUser.uid) {
+            notify('سجّل الدخول إلى حسابك لإنشاء طلب شراء.');
             return false;
         }
         var uid = currentUser.uid;
@@ -10831,7 +10805,7 @@
         purchaseOrderStarting = true;
         try {
             var sequence = await getPurchaseOrderSequenceState();
-            if (!isCurrentAuthUser(uid) || approvedAuthUid !== uid ||
+            if (!isCurrentAuthUser(uid) || activeAuthUid !== uid ||
                 accountGeneration !== purchaseOrderAccountGeneration) return false;
             var newReference = userCollection('purchaseOrders').doc();
             purchaseOrderId = newReference.id;
@@ -10888,8 +10862,8 @@
 
     async function openPurchaseOrder() {
         var currentUser = auth && auth.currentUser;
-        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
-            notify('سجّل الدخول إلى حساب مصرح به لاستخدام طلبات الشراء.');
+        if (!currentUser || !currentUser.uid || activeAuthUid !== currentUser.uid) {
+            notify('سجّل الدخول إلى حسابك لاستخدام طلبات الشراء.');
             return;
         }
         if (!$('purchaseOrderModal').hidden) {
@@ -10947,7 +10921,7 @@
 
     async function loadPurchaseOrderHistory(reset) {
         var currentUser = auth && auth.currentUser;
-        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) return;
+        if (!currentUser || !currentUser.uid || activeAuthUid !== currentUser.uid) return;
         if (purchaseOrderHistoryLoading) return;
         if (purchaseOrderHistoryUid !== currentUser.uid) reset = true;
         if (reset) {
@@ -10974,7 +10948,7 @@
             if (!reset && purchaseOrderHistoryLastDoc) query = query.startAfter(purchaseOrderHistoryLastDoc);
             var snapshot = await query.get();
             if (loadGeneration !== purchaseOrderHistoryGeneration || !isCurrentAuthUser(loadUid) ||
-                approvedAuthUid !== loadUid) return;
+                activeAuthUid !== loadUid) return;
             var loadedOrders = snapshot.docs.map(purchaseOrderFromSnapshot);
             loadedOrders.forEach(function (order) {
                 if (order.serialNumber !== null) return;
@@ -11148,12 +11122,12 @@
     async function savePurchaseOrder() {
         if (purchaseOrderSaving || purchaseOrderExporting || purchaseOrderStarting) return;
         var currentUser = auth && auth.currentUser;
-        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
+        if (!currentUser || !currentUser.uid || activeAuthUid !== currentUser.uid) {
             purchaseOrderSetFeedback('انتهت صلاحية الجلسة؛ أعد تسجيل الدخول قبل الحفظ.', 'error');
             return;
         }
         if (!isGuestTrialUser() && offlineReadOnlyMode) {
-            purchaseOrderSetFeedback('البيانات للقراءة فقط حتى يكتمل التحقق من الحساب والاتصال.', 'error');
+            purchaseOrderSetFeedback('البيانات للقراءة فقط حتى يعود الاتصال.', 'error');
             return;
         }
         var lines;
@@ -11194,7 +11168,7 @@
                 purchaseOrderLegacyOrderCount,
                 purchaseOrderIsNew ? null : purchaseOrderSerialNumber
             );
-            if (!isCurrentAuthUser(uid) || approvedAuthUid !== uid || purchaseOrderId !== requestId) return;
+            if (!isCurrentAuthUser(uid) || activeAuthUid !== uid || purchaseOrderId !== requestId) return;
             purchaseOrderSerialNumber = savedOrder.serialNumber;
             purchaseOrderIsNew = false;
             purchaseOrderLines = lines;
@@ -11225,18 +11199,18 @@
         if (purchaseOrderId === orderId && purchaseOrderDirty) message += ' ستُحذف أيضًا التعديلات غير المحفوظة.';
         if (!window.confirm(message)) return;
         var currentUser = auth && auth.currentUser;
-        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
+        if (!currentUser || !currentUser.uid || activeAuthUid !== currentUser.uid) {
             notify('انتهت صلاحية الجلسة؛ أعد تسجيل الدخول قبل الحذف.');
             return;
         }
         if (!isGuestTrialUser() && offlineReadOnlyMode) {
-            notify('لا يمكن حذف طلب شراء قبل اكتمال التحقق من الحساب والاتصال.');
+            notify('لا يمكن حذف طلب شراء أثناء انقطاع الاتصال.');
             return;
         }
         var uid = currentUser.uid;
         try {
             await userCollection('purchaseOrders').doc(orderId).delete();
-            if (!isCurrentAuthUser(uid) || approvedAuthUid !== uid) return;
+            if (!isCurrentAuthUser(uid) || activeAuthUid !== uid) return;
             purchaseOrderHistory = purchaseOrderHistory.filter(function (entry) { return entry.id !== orderId; });
             renderPurchaseOrderHistory();
             notify('تم حذف الطلبية.');
@@ -11914,7 +11888,7 @@
             purchaseOrderPreviewSetStatus('أداة تصدير الصور غير متاحة؛ أعد تحميل التطبيق.', true);
             return;
         }
-        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
+        if (!currentUser || !currentUser.uid || activeAuthUid !== currentUser.uid) {
             purchaseOrderPreviewSetStatus('انتهت صلاحية الجلسة؛ أعد تسجيل الدخول قبل التصدير.', true);
             return;
         }
@@ -12154,47 +12128,6 @@
         }
         console.error('Firebase authentication failed:', error);
         return 'تعذر إكمال العملية. حاول مرة أخرى';
-    }
-
-    async function ensureApprovedAccount(user) {
-        if (!user || user.isAnonymous) throw new Error('لا يتم تهيئة حساب الضيف عبر Firestore.');
-        var accountDb = typeof window.getFirebaseDb === 'function' ? window.getFirebaseDb() : null;
-        if (!accountDb) throw new Error('خدمة Firestore غير متاحة.');
-        var accessRef = accountDb.collection('account_access').doc(user.uid);
-        return accountDb.runTransaction(async function (transaction) {
-            var accessSnapshot = await transaction.get(accessRef);
-            if (accessSnapshot.exists) {
-                var existingStatus = accessSnapshot.data().status;
-                if (existingStatus === 'revoked') return 'revoked';
-                if (existingStatus === 'approved') return 'approved';
-                var existingCreatedAt = accessSnapshot.data().createdAt;
-                var serverTimestamp = window.firebase.firestore.FieldValue.serverTimestamp();
-                if (!existingCreatedAt || typeof existingCreatedAt.toDate !== 'function') {
-                    existingCreatedAt = serverTimestamp;
-                }
-                transaction.set(accessRef, {
-                    uid: user.uid,
-                    email: user.email || '',
-                    status: 'approved',
-                    role: 'user',
-                    createdAt: existingCreatedAt,
-                    approvedAt: serverTimestamp,
-                    updatedAt: serverTimestamp
-                });
-                return 'approved';
-            }
-            var serverTimestamp = window.firebase.firestore.FieldValue.serverTimestamp();
-            transaction.set(accessRef, {
-                uid: user.uid,
-                email: user.email || '',
-                status: 'approved',
-                role: 'user',
-                createdAt: serverTimestamp,
-                approvedAt: serverTimestamp,
-                updatedAt: serverTimestamp
-            });
-            return 'approved';
-        });
     }
 
     async function ensureGuestAccount(user) {
@@ -12638,7 +12571,7 @@
     }
 
     async function persistPendingRegistrationProfile(user) {
-        if (!user || user.isAnonymous || !db || approvedAuthUid !== user.uid ||
+        if (!user || user.isAnonymous || !db || activeAuthUid !== user.uid ||
             offlineReadOnlyMode || navigator.onLine === false) return false;
         if (pendingRegistrationProfileWrite && pendingRegistrationProfileWrite.uid === user.uid) {
             return pendingRegistrationProfileWrite.promise;
@@ -12663,7 +12596,7 @@
                 stage = 'firestore/read-account-profile';
                 var profileReference = db.collection('users').doc(user.uid);
                 var profileSnapshot = await profileReference.get({ source: 'server' });
-                if (!isCurrentAuthUser(user.uid) || approvedAuthUid !== user.uid) return false;
+                if (!isCurrentAuthUser(user.uid) || activeAuthUid !== user.uid) return false;
                 stage = 'application/process-account-profile';
                 var savedProfile = profileSnapshot.exists ? profileSnapshot.data() || {} : {};
                 if (String(savedProfile.displayName || '').trim() && String(savedProfile.phoneNumber || '').trim()) {
@@ -12719,7 +12652,7 @@
                 );
                 if (pendingRegistrationProfileWarningUid !== user.uid) {
                     pendingRegistrationProfileWarningUid = user.uid;
-                    notify('تم تفعيل الحساب، لكن تعذر حفظ بيانات الاسم والهاتف. أعد المحاولة من قسم بياناتك.');
+                    notify('تم إنشاء الحساب، لكن تعذر حفظ بيانات الاسم والهاتف. أعد المحاولة من قسم بياناتك.');
                 }
                 return false;
             }
@@ -13496,8 +13429,8 @@
         if (user && user.isAnonymous) {
             throw new Error('النسخ الاحتياطي غير متاح في الحساب التجريبي.');
         }
-        if (!user || !user.uid || approvedAuthUid !== user.uid || !isCurrentAuthUser(user.uid)) {
-            throw new Error('يلزم تسجيل الدخول إلى حساب مصرح به لاستخدام النسخ الاحتياطي.');
+        if (!user || !user.uid || activeAuthUid !== user.uid || !isCurrentAuthUser(user.uid)) {
+            throw new Error('يلزم تسجيل الدخول إلى حسابك لاستخدام النسخ الاحتياطي.');
         }
         if (!userBackupHelpers) throw new Error('أدوات النسخ الاحتياطي غير متاحة؛ أعد تحميل التطبيق.');
         return user;
@@ -13639,7 +13572,7 @@
         });
         if (tab.dataset.settingsTab === 'backupSettingsPanel') {
             var currentUser = auth && auth.currentUser;
-            if (currentUser && approvedAuthUid === currentUser.uid) updateBackupScheduleView(currentUser);
+            if (currentUser && activeAuthUid === currentUser.uid) updateBackupScheduleView(currentUser);
         }
     }
 
@@ -13663,7 +13596,7 @@
     }
 
     function maybeShowBackupReminder(user) {
-        if (!user || user.isAnonymous || isGuestTrialUser() || !user.uid || !isCurrentAuthUser(user.uid) || approvedAuthUid !== user.uid ||
+        if (!user || user.isAnonymous || isGuestTrialUser() || !user.uid || !isCurrentAuthUser(user.uid) || activeAuthUid !== user.uid ||
             backupReminderShownUid === user.uid || !$('settingsModal').hidden) return;
         var preferences;
         try {
@@ -13839,7 +13772,7 @@
             }
             var user = backupCurrentUser();
             var payload = await createUserBackup(user);
-            if (!isCurrentAuthUser(user.uid) || approvedAuthUid !== user.uid) {
+            if (!isCurrentAuthUser(user.uid) || activeAuthUid !== user.uid) {
                 throw new Error('تغير الحساب أثناء تجهيز النسخة؛ سجّل الدخول مجددًا ثم أعد المحاولة.');
             }
             if (payload.missingMedia.length && !window.confirm(
@@ -14131,7 +14064,7 @@
             }
         });
         await db.runTransaction(async function (transaction) {
-            if (!isCurrentAuthUser(uid) || approvedAuthUid !== uid) {
+            if (!isCurrentAuthUser(uid) || activeAuthUid !== uid) {
                 throw new Error('تغير الحساب أثناء الاستيراد؛ أُوقف العمل لحماية بيانات الحساب.');
             }
             var counterSnapshot = await transaction.get(counterReference);
@@ -14158,7 +14091,7 @@
         confirmButton.disabled = true;
         downloadButton.disabled = true;
         chooseButton.disabled = true;
-        setBackupStatus('جارٍ تجهيز الاستيراد والتحقق من الحساب...', '');
+        setBackupStatus('جارٍ تجهيز الاستيراد والتحقق من البيانات...', '');
         var committedDocuments = 0;
         var pendingWriteCount = 0;
         try {
@@ -14186,7 +14119,7 @@
             var batchSize = 0;
             async function flushImportBatch() {
                 if (!batchSize) return;
-                if (!isCurrentAuthUser(user.uid) || approvedAuthUid !== user.uid) {
+                if (!isCurrentAuthUser(user.uid) || activeAuthUid !== user.uid) {
                     throw new Error('تغير الحساب أثناء الاستيراد؛ أُوقف العمل لحماية بيانات الحساب.');
                 }
                 var committedSize = batchSize;
@@ -14197,7 +14130,7 @@
                 setBackupStatus('تم استيراد ' + committedDocuments + ' من ' + totalWrites + ' سجلًا...', '');
             }
             async function queueImportWrite(reference, data, merge) {
-                if (!isCurrentAuthUser(user.uid) || approvedAuthUid !== user.uid) {
+                if (!isCurrentAuthUser(user.uid) || activeAuthUid !== user.uid) {
                     throw new Error('تغير الحساب أثناء الاستيراد؛ أُوقف العمل لحماية بيانات الحساب.');
                 }
                 if (merge) batch.set(reference, data, { merge: true });
@@ -14229,7 +14162,7 @@
                 await queueImportWrite(userReference, profileData, true);
             }
             await flushImportBatch();
-            if (!isCurrentAuthUser(user.uid) || approvedAuthUid !== user.uid) {
+            if (!isCurrentAuthUser(user.uid) || activeAuthUid !== user.uid) {
                 throw new Error('تغير الحساب بعد الاستيراد؛ سجّل الدخول مجددًا للتحقق من البيانات.');
             }
             if (imageProgress.stagedLocalImageIds.length) {
@@ -14805,19 +14738,8 @@
     var authUiInitialized = false;
     var appliedAuthUid = null;
     var appliedAuthIsAnonymous = false;
-    var approvedAuthUid = null;
-    var authGateGeneration = 0;
-    var authGateInFlightUid = null;
-    var authGateRetryRequestedUid = null;
-    var authReconnectRetryTimer = null;
-    var authReconnectRetryCount = 0;
+    var activeAuthUid = null;
     var guestTrialExpiryTimer = null;
-
-    function clearAuthReconnectRetry() {
-        if (authReconnectRetryTimer) window.clearTimeout(authReconnectRetryTimer);
-        authReconnectRetryTimer = null;
-        authReconnectRetryCount = 0;
-    }
 
     function clearGuestTrialExpiryCheck() {
         if (guestTrialExpiryTimer) window.clearTimeout(guestTrialExpiryTimer);
@@ -14831,16 +14753,6 @@
             guestTrialExpiryTimer = null;
             if (isCurrentAuthUser(user.uid) && isGuestTrialUser()) applyAuthState(user, true);
         }, Math.max(0, expiresAt - Date.now()));
-    }
-
-    function scheduleAuthReconnectRetry(user) {
-        if (!user || user.isAnonymous || navigator.onLine === false || authReconnectRetryTimer || authReconnectRetryCount >= 3) return;
-        var delays = [1000, 2500, 5000];
-        var delay = delays[authReconnectRetryCount++];
-        authReconnectRetryTimer = window.setTimeout(function () {
-            authReconnectRetryTimer = null;
-            if (isCurrentAuthUser(user.uid)) applyAuthState(user, true);
-        }, delay);
     }
 
     function scheduleUiStateSave() {
@@ -14860,18 +14772,6 @@
     });
     window.addEventListener('pagehide', saveUiState);
 
-    function showAccountAccessError(message) {
-        $('loginScreen').hidden = true;
-        $('appShell').hidden = true;
-        if (auth) auth.signOut().catch(function (error) {
-            console.error('Unable to sign out after account access verification failed:', error);
-        });
-        window.setTimeout(function () {
-            $('loginScreen').hidden = false;
-            showError('loginError', message);
-        }, 0);
-    }
-
     function setGuestTrialNoticeVisible(visible) {
         var isVisible = Boolean(visible);
         $('guestTrialNotice').hidden = !isVisible;
@@ -14889,7 +14789,7 @@
         }
     }
 
-    async function applyAuthState(user, forceCheck) {
+    async function applyAuthState(user, forceRefresh) {
         var currentUser = user || (auth && auth.currentUser ? auth.currentUser : null);
         authStateResolved = true;
 
@@ -14901,211 +14801,62 @@
             if (authUserChanged) {
                 clearGuestTrialExpiryCheck();
                 if (appliedAuthUid && appliedAuthUid !== currentUser.uid) resetUserDataState();
-                authGateRetryRequestedUid = null;
-                clearAuthReconnectRetry();
                 setOfflineReadOnlyMode(false);
                 setUserStorageScope(currentUser.uid);
                 authUiInitialized = true;
                 appliedAuthUid = currentUser.uid;
                 appliedAuthIsAnonymous = Boolean(currentUser.isAnonymous);
-                approvedAuthUid = null;
                 $('appShell').hidden = true;
                 setGuestTrialNoticeVisible(false);
                 showSplash();
             }
+            activeAuthUid = currentUser.uid;
             $('loginScreen').hidden = true;
-            if (approvedAuthUid === currentUser.uid && !forceCheck) {
+            try {
+                if (currentUser.isAnonymous) {
+                    await ensureGuestAccount(currentUser);
+                }
+                if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
                 await persistPendingRegistrationProfile(currentUser);
+                if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
+                setOfflineReadOnlyMode(!currentUser.isAnonymous && navigator.onLine === false);
                 setGuestTrialNoticeVisible(currentUser.isAnonymous);
                 $('appShell').hidden = false;
                 await loadData();
-                hideSplash();
-                maybeShowBackupReminder(currentUser);
-                return;
-            }
-            if (approvedAuthUid === currentUser.uid && forceCheck && !currentUser.isAnonymous &&
-                !offlineReadOnlyMode && navigator.onLine &&
-                Date.now() - lastAccountAccessCheckAt < ACCOUNT_ACCESS_CHECK_INTERVAL) {
-                await persistPendingRegistrationProfile(currentUser);
-                $('appShell').hidden = false;
-                await loadData();
-                startBackgroundAccountRefresh(currentUser, false);
-                maybeShowBackupReminder(currentUser);
-                return;
-            }
-            if (authGateInFlightUid === currentUser.uid) {
-                if (forceCheck) authGateRetryRequestedUid = currentUser.uid;
-                return;
-            }
-
-            var gateGeneration = ++authGateGeneration;
-            authGateInFlightUid = currentUser.uid;
-            if (approvedAuthUid !== currentUser.uid) {
-                $('appShell').hidden = true;
-                showSplash();
-            }
-            var cachedBootPromise = null;
-            try {
-                if (!db) {
-                    throw new Error('قاعدة البيانات غير متاحة للتحقق من صلاحية الحساب.');
+                if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
+                if (!currentUser.isAnonymous && navigator.onLine !== false) {
+                    startBackgroundDataRefresh(currentUser, authUserChanged || Boolean(forceRefresh));
                 }
-                if (!currentUser.isAnonymous && window.firebaseDbPersistenceReady) {
-                    var persistenceStatus = await window.firebaseDbPersistenceReady;
-                    if (persistenceStatus && persistenceStatus.error) throw persistenceStatus.error;
-                }
-                if (!currentUser.isAnonymous && navigator.onLine && approvedAuthUid !== currentUser.uid) {
-                    var hasCachedApproval = false;
-                    try {
-                        hasCachedApproval = await readOfflineApproval(currentUser.uid);
-                    } catch (approvalReadError) {
-                        console.warn('Unable to read cached account approval:', approvalReadError);
-                    }
-                    if (hasCachedApproval && gateGeneration === authGateGeneration &&
-                        isCurrentAuthUser(currentUser.uid)) {
-                        approvedAuthUid = currentUser.uid;
-                        setOfflineReadOnlyMode(true, 'جارٍ التحقق من الحساب؛ البيانات للقراءة فقط مؤقتًا.');
-                        $('appShell').hidden = false;
-                        setGuestTrialNoticeVisible(false);
-                        cachedBootPromise = loadData().catch(function (cacheBootError) {
-                            console.error('Unable to restore the cached account view:', cacheBootError);
+                maybeShowBackupReminder(currentUser);
+            } catch (error) {
+                if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
+                if (currentUser.isAnonymous) {
+                    setGuestTrialNoticeVisible(false);
+                    $('appShell').hidden = true;
+                    $('loginScreen').hidden = false;
+                    showError('loginError', error && error.code === 'guest/expired'
+                        ? error.message
+                        : 'تعذر فتح التخزين المحلي للحساب التجريبي. ' +
+                            (error && error.message ? error.message : 'تحقق من دعم IndexedDB ثم أعد المحاولة.'));
+                    activeAuthUid = null;
+                    if (auth) {
+                        auth.signOut().catch(function (signOutError) {
+                            console.error('Unable to sign out after guest account initialization failed:', signOutError);
                         });
                     }
-                }
-                var accountStatus = 'pending';
-                var accountVerifiedOnline = false;
-                if (currentUser.isAnonymous) {
-                    accountStatus = await ensureGuestAccount(currentUser);
-                } else if (navigator.onLine === false) {
-                    if (!(await readOfflineApproval(currentUser.uid))) {
-                        throw new Error('لإعادة التحقق من صلاحية هذا الحساب، اتصل بالإنترنت مرة واحدة على الأقل.');
-                    }
-                    accountStatus = 'approved';
-                    setOfflineReadOnlyMode(true);
-                } else if (currentUser.uid === window.firebaseAdminUid) {
-                    await db.collection('account_access').doc(currentUser.uid).get({ source: 'server' });
-                    accountStatus = 'approved';
-                    accountVerifiedOnline = true;
                 } else {
-                    try {
-                        accountStatus = await ensureApprovedAccount(currentUser);
-                        accountVerifiedOnline = true;
-                    } catch (accessError) {
-                        if (!isNetworkAccessError(accessError) || !(await readOfflineApproval(currentUser.uid))) {
-                            throw accessError;
-                        }
-                        accountStatus = 'approved';
-                        setOfflineReadOnlyMode(true);
-                    }
-                }
-                if (gateGeneration !== authGateGeneration || !isCurrentAuthUser(currentUser.uid)) return;
-                if (accountStatus !== 'approved') {
-                    clearAuthReconnectRetry();
-                    if (approvedAuthUid === currentUser.uid) {
-                        resetUserDataState();
-                        setOfflineReadOnlyMode(false);
-                    }
-                    approvedAuthUid = null;
-                    try {
-                        await clearOfflineApproval(currentUser.uid);
-                    } catch (approvalClearError) {
-                        console.error('Unable to clear cached approval after account access was denied:', approvalClearError);
-                    }
-                    setGuestTrialNoticeVisible(false);
-                    showAccountAccessError('تم إيقاف صلاحية هذا الحساب. تواصل مع المسؤول.');
-                    hideSplash();
-                    return;
-                }
-
-                approvedAuthUid = currentUser.uid;
-                if (!currentUser.isAnonymous && !accountVerifiedOnline) setOfflineReadOnlyMode(true);
-                if (!currentUser.isAnonymous && accountVerifiedOnline) {
-                    clearAuthReconnectRetry();
-                    setOfflineReadOnlyMode(false);
-                    lastAccountAccessCheckAt = Date.now();
-                    try {
-                        await saveOfflineApproval(currentUser.uid);
-                    } catch (cacheError) {
-                        console.error('Unable to persist the approved account state for offline access:', cacheError);
-                        notify('تعذر حفظ حالة التحقق محليًا؛ قد يتطلب فتح التطبيق اتصالًا بالإنترنت.');
-                    }
-                }
-                await persistPendingRegistrationProfile(currentUser);
-                setGuestTrialNoticeVisible(currentUser.isAnonymous);
-                $('appShell').hidden = false;
-                if (gateGeneration === authGateGeneration && isCurrentAuthUser(currentUser.uid) && approvedAuthUid === currentUser.uid) {
-                    if (cachedBootPromise) await cachedBootPromise;
-                    await loadData();
-                    if (gateGeneration === authGateGeneration && isCurrentAuthUser(currentUser.uid) && approvedAuthUid === currentUser.uid) {
-                        startBackgroundAccountRefresh(currentUser, false);
-                    }
-                    maybeShowBackupReminder(currentUser);
-                }
-            } catch (error) {
-                if (gateGeneration !== authGateGeneration || !isCurrentAuthUser(currentUser.uid)) return;
-                var persistenceSetupFailed = Boolean(error && String(error.code || '').indexOf('local/') === 0);
-                if (!currentUser.isAnonymous && !persistenceSetupFailed) {
-                    try {
-                        if (await readOfflineApproval(currentUser.uid)) {
-                            approvedAuthUid = currentUser.uid;
-                            setOfflineReadOnlyMode(true);
-                            $('appShell').hidden = false;
-                            setGuestTrialNoticeVisible(false);
-                            if (gateGeneration === authGateGeneration && isCurrentAuthUser(currentUser.uid)) {
-                                await loadData();
-                            }
-                            hideSplash();
-                            scheduleAuthReconnectRetry(currentUser);
-                            return;
-                        }
-                    } catch (offlineCacheError) {
-                        console.error('Unable to verify cached account access:', offlineCacheError);
-                    }
-                }
-                if (approvedAuthUid === currentUser.uid) {
-                    resetUserDataState();
-                    setOfflineReadOnlyMode(false);
-                }
-                approvedAuthUid = null;
-                setGuestTrialNoticeVisible(false);
-                console.error('Unable to verify account access:', error);
-                showAccountAccessError(
-                    currentUser.isAnonymous
-                        ? error && error.code === 'guest/expired'
-                            ? error.message
-                            : 'تعذر فتح التخزين المحلي للحساب التجريبي. ' + (error && error.message ? error.message : 'تحقق من دعم IndexedDB ثم أعد المحاولة.')
-                        : persistenceSetupFailed
-                            ? error.message
-                        : error && error.code === 'permission-denied'
-                            ? 'رفضت قواعد Firestore التحقق من الحساب. تحقق من نشر القواعد على مشروع Firebase الصحيح.'
-                        : isNetworkAccessError(error)
-                            ? 'لا يوجد اتصال بالإنترنت أو لم يسبق التحقق من هذا الحساب على هذا الجهاز.'
-                            : 'تعذر التحقق من صلاحية الحساب. تحقق من الاتصال وحاول مجددًا.'
-                );
-                hideSplash();
-            } finally {
-                var retryRequested = authGateRetryRequestedUid === currentUser.uid;
-                if (retryRequested) authGateRetryRequestedUid = null;
-                if (gateGeneration === authGateGeneration && authGateInFlightUid === currentUser.uid) {
-                    authGateInFlightUid = null;
-                }
-                if (retryRequested && gateGeneration === authGateGeneration && isCurrentAuthUser(currentUser.uid)) {
-                    window.setTimeout(function () {
-                        if (isCurrentAuthUser(currentUser.uid) && !document.hidden) applyAuthState(currentUser, true);
-                    }, 0);
+                    console.error('Unable to load account data:', error);
+                    notify(error && error.message ? error.message : 'تعذر تحميل بيانات الحساب.');
                 }
             }
         } else if (authStateObserved || authStateResolved) {
-            authGateGeneration += 1;
-            authGateInFlightUid = null;
-            authGateRetryRequestedUid = null;
             clearGuestTrialExpiryCheck();
-            clearAuthReconnectRetry();
             if (appliedAuthUid) resetUserDataState();
             setUserStorageScope('');
             authUiInitialized = true;
             appliedAuthUid = null;
             appliedAuthIsAnonymous = false;
-            approvedAuthUid = null;
+            activeAuthUid = null;
             setOfflineReadOnlyMode(false);
             accountProfile = { uid: '', displayName: '', phoneNumber: '' };
             accountProfileLoadError = '';

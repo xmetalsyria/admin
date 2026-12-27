@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
@@ -10,9 +11,7 @@ import {
 import {
     doc,
     getDoc,
-    serverTimestamp,
-    setDoc,
-    updateDoc
+    setDoc
 } from 'firebase/firestore';
 
 const projectId = 'demo-idara-purchase-backup-tests';
@@ -43,71 +42,46 @@ after(async () => {
     await testEnv.cleanup();
 });
 
-test('registered users can create an approved account without an extra code', async () => {
+test('registered users can access their own data without an account approval document', async () => {
     const uid = `direct-user-${randomBytes(4).toString('hex')}`;
     const db = userContext(uid).firestore();
-    const accessRef = doc(db, 'account_access', uid);
+    const itemRef = doc(db, 'users', uid, 'items', 'item-1');
 
-    await assertSucceeds(setDoc(accessRef, {
-        uid,
-        email: `${uid}@example.test`,
-        status: 'approved',
-        role: 'user',
-        createdAt: serverTimestamp(),
-        approvedAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-    }));
+    await assertSucceeds(setDoc(itemRef, { name: 'Owner item' }));
 
-    const access = await assertSucceeds(getDoc(accessRef));
-    assert(access.exists());
-    assert.equal(access.data().status, 'approved');
+    const item = await assertSucceeds(getDoc(itemRef));
+    assert.equal(item.data().name, 'Owner item');
 });
 
-test('another user cannot create or read account access for this user', async () => {
+test('another registered user cannot read or modify this user data', async () => {
     const uid = `owner-${randomBytes(4).toString('hex')}`;
     const db = userContext(uid).firestore();
-    const accessRef = doc(db, 'account_access', uid);
-    await assertSucceeds(setDoc(accessRef, {
-        uid,
-        email: `${uid}@example.test`,
-        status: 'approved',
-        role: 'user',
-        createdAt: serverTimestamp(),
-        approvedAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-    }));
+    const itemRef = doc(db, 'users', uid, 'items', 'item-1');
+    await assertSucceeds(setDoc(itemRef, { name: 'Owner item' }));
 
     const otherDb = userContext(`${uid}-other`).firestore();
-    await assertFails(getDoc(doc(otherDb, 'account_access', uid)));
-    await assertFails(setDoc(doc(otherDb, 'account_access', uid), {
-        uid,
-        email: `${uid}@example.test`,
-        status: 'approved',
-        role: 'user',
-        createdAt: serverTimestamp(),
-        approvedAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-    }));
+    const otherItemRef = doc(otherDb, 'users', uid, 'items', 'item-1');
+    await assertFails(getDoc(otherItemRef));
+    await assertFails(setDoc(otherItemRef, { name: 'Modified by another user' }));
 });
 
-test('legacy pending account access can be upgraded directly to approved', async () => {
-    const uid = `legacy-${randomBytes(4).toString('hex')}`;
+test('anonymous users cannot access registered-user data', async () => {
+    const uid = `owner-${randomBytes(4).toString('hex')}`;
+    const ownerDb = userContext(uid).firestore();
+    const itemRef = doc(ownerDb, 'users', uid, 'items', 'item-1');
+    await assertSucceeds(setDoc(itemRef, { name: 'Owner item' }));
+
+    const anonymousDb = testEnv.authenticatedContext(`${uid}-guest`, {
+        firebase: { sign_in_provider: 'anonymous' }
+    }).firestore();
+    await assertFails(getDoc(doc(anonymousDb, 'users', uid, 'items', 'item-1')));
+});
+
+test('account approval documents are no longer available to client accounts', async () => {
+    const uid = `no-approval-${randomBytes(4).toString('hex')}`;
     const db = userContext(uid).firestore();
     const accessRef = doc(db, 'account_access', uid);
-    await assertSucceeds(setDoc(accessRef, {
-        uid,
-        email: `${uid}@example.test`,
-        status: 'pending',
-        role: 'user',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-    }));
 
-    await assertSucceeds(updateDoc(accessRef, {
-        status: 'approved',
-        approvedAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-    }));
-    const access = await assertSucceeds(getDoc(accessRef));
-    assert.equal(access.data().status, 'approved');
+    await assertFails(getDoc(accessRef));
+    await assertFails(setDoc(accessRef, { status: 'approved' }));
 });

@@ -379,7 +379,7 @@ test('guest IndexedDB is persistent, atomic, UID-scoped, and rejects remote coll
     assert.equal((await reopenedA.collection('users').doc(uidA).collection('items').doc('same-id').get()).data().quantity, 3);
 
     assert.throws(() => reopenedA.collection('users').doc(uidB), /UID آخر/);
-    assert.throws(() => reopenedA.collection('account_access'), /لا تتوفر مجموعة Firestore/);
+    assert.throws(() => reopenedA.collection('system_settings'), /لا تتوفر مجموعة Firestore/);
 
     const usage = await reopenedA.collection('_localMeta').doc('usage').get();
     const accountCreatedAt = Date.now() - 7 * 24 * 60 * 60 * 1000;
