@@ -129,6 +129,42 @@ test('guest CRUD operations remain UID-scoped without test controls', async () =
     assert.equal((await itemB.get()).exists, true);
 });
 
+test('guest inventory-count sessions and entries persist in the active guest store', async () => {
+    const uid = `inventory-count-${randomUUID()}`;
+    const userDatabase = localStore.forUser(uid);
+    await localStore.ensureGuestAccount(uid);
+
+    const sessionReference = userDatabase.collection('users').doc(uid)
+        .collection('inventoryCountSessions').doc('session-1');
+    const entryReference = sessionReference.collection('entries').doc('item-1');
+    const batch = userDatabase.batch();
+    batch.set(sessionReference, { status: 'active', totalProducts: 1 });
+    batch.set(entryReference, { sequence: 0, status: 'pending', expectedQuantity: 4 });
+    await batch.commit();
+
+    const savedSessions = await userDatabase.collection('users').doc(uid)
+        .collection('inventoryCountSessions').get();
+    assert.deepEqual(documentIds(savedSessions), ['session-1']);
+    assert.equal((await entryReference.get()).data().expectedQuantity, 4);
+
+    await userDatabase.runTransaction(async (transaction) => {
+        const entry = await transaction.get(entryReference);
+        assert.equal(entry.exists, true);
+        transaction.update(entryReference, { status: 'counted', countedQuantity: 3 });
+    });
+    assert.equal((await entryReference.get()).data().countedQuantity, 3);
+    assert.throws(
+        () => sessionReference.collection('unauthorized'),
+        /مسار المجموعة الفرعية غير مسموح/
+    );
+
+    await reopenTestStore();
+    await localStore.ensureGuestAccount(uid);
+    const reopenedEntry = localStore.forUser(uid).collection('users').doc(uid)
+        .collection('inventoryCountSessions').doc('session-1').collection('entries').doc('item-1');
+    assert.equal((await reopenedEntry.get()).data().countedQuantity, 3);
+});
+
 test('local-state prefix listing and image cleanup remain scoped to one UID', async () => {
     const uidA = `image-cleanup-a-${randomUUID()}`;
     const uidB = `image-cleanup-b-${randomUUID()}`;

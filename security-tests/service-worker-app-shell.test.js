@@ -5,9 +5,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const indexPath = fileURLToPath(new URL('../index.html', import.meta.url));
+const inventoryCountPath = fileURLToPath(new URL('../inventory-count.html', import.meta.url));
 const workerPath = fileURLToPath(new URL('../mob-admin-sw.js', import.meta.url));
-const [indexHtml, serviceWorker] = await Promise.all([
+const [indexHtml, inventoryCountHtml, serviceWorker] = await Promise.all([
     readFile(indexPath, 'utf8'),
+    readFile(inventoryCountPath, 'utf8'),
     readFile(workerPath, 'utf8')
 ]);
 const appOrigin = 'https://idara-app-shell.test/';
@@ -81,6 +83,20 @@ test('all local script, style, manifest, and image links in index.html are cache
     const missingPaths = Array.from(requiredPaths).filter(path => !appShellPaths.has(path)).sort();
 
     assert.deepEqual(missingPaths, [], 'Local index.html assets missing from APP_SHELL: ' + missingPaths.join(', '));
+});
+
+test('the standalone inventory count page and its local and external assets are cached by the Service Worker', () => {
+    const appShellPaths = readAppShellPaths(serviceWorker);
+    const missingLocalPaths = Array.from(readLocalHtmlAssets(inventoryCountHtml))
+        .filter(path => !appShellPaths.has(path))
+        .sort();
+    const externalPaths = readExternalAppShellPaths(serviceWorker);
+    const missingExternalPaths = Array.from(readExternalHtmlAssets(inventoryCountHtml))
+        .filter(path => !externalPaths.includes(path))
+        .sort();
+
+    assert.deepEqual(missingLocalPaths, [], 'Standalone inventory assets missing from APP_SHELL: ' + missingLocalPaths.join(', '));
+    assert.deepEqual(missingExternalPaths, [], 'Standalone inventory dependencies missing from APP_SHELL: ' + missingExternalPaths.join(', '));
 });
 
 function createServiceWorkerHarness(options = {}) {
@@ -219,7 +235,7 @@ function createServiceWorkerHarness(options = {}) {
         dispatch,
         setOffline(value) { offline = value; },
         installCacheName() {
-            return 'idara-mob-admin-sall-8001c-v548-install-' + installId.toString(16).repeat(4);
+            return 'idara-mob-admin-sall-8001c-v580-install-' + installId.toString(16).repeat(4);
         },
         async activeCacheName() {
             const metadata = await cacheFor(metadataCacheName).match(activeCacheKey);
@@ -320,7 +336,7 @@ test('a same-version failed install removes only its staging cache and leaves th
         failedWorker.installCacheName().split('-install-')[0],
         activeCacheName.split('-install-')[0]
     );
-    assert.ok(failedWorker.installCacheName().startsWith('idara-mob-admin-sall-8001c-v548-install-'));
+    assert.ok(failedWorker.installCacheName().startsWith('idara-mob-admin-sall-8001c-v580-install-'));
     assert.deepEqual(failedWorker.deletedCaches, [failedWorker.installCacheName()]);
     assert.ok(cacheStores.has(activeCacheName));
     assert.deepEqual(cacheStores.get(activeCacheName), activeCacheEntries);
@@ -426,7 +442,7 @@ test('cached App Shell documents, scripts, styles, and CDN dependencies are serv
 
     for (const url of [
         new URL('./index.html', appOrigin).href,
-        new URL('./js/mob-admin.js?v=app-problem-indicator-2', appOrigin).href,
+        new URL('./js/mob-admin.js?v=invoice-product-currency-position-1', appOrigin).href,
         'https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js',
         'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
     ]) {

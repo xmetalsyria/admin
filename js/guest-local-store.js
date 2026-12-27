@@ -21,7 +21,8 @@
         'activityLog',
         'purchaseInvoices',
         'purchaseOrders',
-        'balanceVerifications'
+        'balanceVerifications',
+        'inventoryCountSessions'
     ]);
     var QUERY_INDEXES = [
         { name: 'byUidPathId', keyPath: ['uid', 'path', 'id'] },
@@ -1053,7 +1054,11 @@
                 path: path,
                 id: id,
                 collection: function (name) {
-                    if (path !== USER_COLLECTION + '/' + uid + '/balanceVerifications' || name !== 'details') {
+                    var isBalanceVerificationDetails =
+                        path === USER_COLLECTION + '/' + uid + '/balanceVerifications' && name === 'details';
+                    var isInventoryCountEntries =
+                        path === USER_COLLECTION + '/' + uid + '/inventoryCountSessions' && name === 'entries';
+                    if (!isBalanceVerificationDetails && !isInventoryCountEntries) {
                         throw new Error('مرفوض: مسار المجموعة الفرعية غير مسموح في التخزين المحلي.');
                     }
                     return collectionReference(path + '/' + id + '/' + name);

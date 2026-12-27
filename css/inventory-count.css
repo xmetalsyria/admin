@@ -1,0 +1,275 @@
+.inventory-count-page { min-height: 100dvh; padding: 0 0 max(28px, env(safe-area-inset-bottom)); background: radial-gradient(circle at 50% -20%, var(--blue-bg), transparent 38%), var(--bg); }
+.inventory-count-page button { appearance: none; -webkit-appearance: none; font-family: inherit; }
+.inventory-count-page button:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 78%, transparent); outline-offset: 3px; }
+.inventory-count-page button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
+.inventory-count-page button:disabled { cursor: not-allowed; opacity: .55; }
+.inventory-count-page .primary-button,
+.inventory-count-page .secondary-button,
+.inventory-count-account button,
+.inventory-count-session-actions button,
+.inventory-count-navigation button,
+.inventory-count-difference-row button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    font-size: .78rem;
+    font-weight: 900;
+    line-height: 1.45;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease, color .18s ease, filter .18s ease;
+}
+.inventory-count-page .primary-button {
+    width: 100%;
+    min-height: 50px;
+    padding: 11px 18px;
+    border-color: color-mix(in srgb, #347fdf 72%, #174a9b);
+    background: linear-gradient(135deg, #3988eb, #2564c2);
+    color: #fff;
+    box-shadow: 0 7px 17px rgba(37, 100, 194, .24), inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+.inventory-count-page .secondary-button,
+.inventory-count-account button,
+.inventory-count-session-actions button,
+.inventory-count-navigation button,
+.inventory-count-difference-row button {
+    border-color: color-mix(in srgb, var(--line) 72%, var(--blue));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 94%, var(--blue) 6%), var(--surface));
+    color: var(--text);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .12), inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+.inventory-count-page .primary-button:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(37, 100, 194, .32), inset 0 1px 0 rgba(255, 255, 255, .24);
+}
+.inventory-count-page .secondary-button:hover:not(:disabled),
+.inventory-count-account button:hover:not(:disabled),
+.inventory-count-session-actions button:hover:not(:disabled),
+.inventory-count-navigation button:hover:not(:disabled),
+.inventory-count-difference-row button:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--blue) 68%, var(--line));
+    background: color-mix(in srgb, var(--blue-bg) 72%, var(--surface));
+    color: var(--blue);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(37, 100, 194, .16);
+}
+.inventory-count-page .inventory-count-link-button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--blue);
+}
+.inventory-count-page .inventory-count-link-button:hover:not(:disabled) {
+    background: transparent;
+    color: color-mix(in srgb, var(--blue) 78%, #fff);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.inventory-count-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(100%, 1120px); min-height: 76px; margin: 0 auto; padding: 12px 22px; border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+.inventory-count-brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--text); text-decoration: none; }
+.inventory-count-brand img { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; }
+.inventory-count-brand span { display: grid; gap: 1px; }
+.inventory-count-brand strong { font-size: .9rem; }
+.inventory-count-brand small { color: var(--muted); font-size: .69rem; }
+.inventory-count-back { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: .76rem; font-weight: 800; text-decoration: none; transition: border-color .15s ease, color .15s ease, transform .15s ease; }
+.inventory-count-back:hover, .inventory-count-back:focus-visible { border-color: var(--blue); color: var(--blue); outline: none; }
+.inventory-count-back:active { transform: scale(.97); }
+.inventory-count-account { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; color: var(--muted); font-size: .72rem; }
+.inventory-count-account button { min-height: 40px; padding: 7px 12px; color: var(--muted); font-size: .72rem; }
+.inventory-count-account button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); background: color-mix(in srgb, var(--danger) 9%, var(--surface)); color: var(--danger); }
+.inventory-count-main { width: min(100% - 32px, 1000px); margin: 0 auto; padding: 32px 0 56px; }
+.inventory-count-loading, .inventory-count-applying { display: grid; justify-items: center; gap: 12px; padding: 58px 20px; color: var(--muted); text-align: center; }
+.inventory-count-spinner { width: 38px; height: 38px; border: 3px solid var(--line); border-top-color: var(--blue); border-radius: 50%; animation: inventory-count-spin .8s linear infinite; }
+@keyframes inventory-count-spin { to { transform: rotate(360deg); } }
+.inventory-count-login, .inventory-count-guest { width: min(100%, 470px); margin: 32px auto; padding: clamp(24px, 5vw, 38px); border: 1px solid var(--line); border-radius: 26px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow); }
+.inventory-count-login-brand { display: grid; justify-items: center; text-align: center; }
+.inventory-count-login-icon, .inventory-count-home-icon, .inventory-count-review-icon, .inventory-count-completed-icon, .inventory-count-dialog-icon { display: grid; width: 62px; height: 62px; place-items: center; border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line)); border-radius: 20px; background: var(--blue-bg); color: var(--blue); font-size: 1.25rem; }
+.inventory-count-login-brand .eyebrow { margin: 17px 0 4px; color: var(--blue); font-size: .72rem; font-weight: 900; }
+.inventory-count-login h1, .inventory-count-guest h1 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.65rem); }
+.inventory-count-login-brand > p:last-child, .inventory-count-guest > p { margin: 10px 0 0; color: var(--muted); font-size: .8rem; line-height: 1.8; }
+.inventory-count-login-form { display: grid; gap: 9px; margin-top: 22px; }
+.inventory-count-login-form label { margin: 0 0 -4px; font-size: .8rem; font-weight: 700; }
+.inventory-count-login-form input { width: 100%; min-height: 47px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); outline: none; }
+.inventory-count-login-form input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 20%, transparent); }
+.inventory-count-login-form > .primary-button { width: 100%; margin-top: 8px; }
+.inventory-count-link-button { justify-self: start; min-height: 32px; padding: 3px 0; border: 0; background: transparent; color: var(--blue); font-size: .75rem; font-weight: 800; }
+.inventory-count-login-divider { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--muted); font-size: .7rem; }
+.inventory-count-login-divider::before, .inventory-count-login-divider::after { height: 1px; flex: 1; background: var(--line); content: ""; }
+.inventory-count-login > .google-signin-button { width: 100%; }
+.inventory-count-guest { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.inventory-count-guest .primary-button { margin-top: 8px; }
+.inventory-count-app { display: grid; gap: 24px; }
+.inventory-count-work:not([hidden]) { display: grid; gap: 18px; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.inventory-count-message, .inventory-count-error { margin: 0; padding: 12px 15px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); font-size: .78rem; line-height: 1.75; }
+.inventory-count-message { border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); color: var(--blue); }
+.inventory-count-error { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); color: var(--danger); }
+.inventory-count-home { display: grid; gap: 18px; }
+.inventory-count-home-card, .inventory-count-sessions, .inventory-count-review-card, .inventory-count-completed { padding: clamp(22px, 4vw, 34px); border: 1px solid var(--line); border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); }
+.inventory-count-home-card { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.inventory-count-home-card h2, .inventory-count-review-card h2, .inventory-count-completed h2 { margin: 3px 0 0; font-size: clamp(1.18rem, 3vw, 1.5rem); }
+.inventory-count-home-card > p, .inventory-count-review-card > p, .inventory-count-completed > p { max-width: 700px; margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.9; }
+.inventory-count-setup { display: grid; width: min(100%, 820px); gap: 16px; margin-top: 8px; text-align: right; }
+.inventory-count-choice-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.inventory-count-choice-group legend { margin-bottom: 8px; color: var(--text); font-size: .78rem; font-weight: 900; }
+.inventory-count-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.inventory-count-scope-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inventory-count-choice { display: flex; align-items: center; gap: 11px; min-height: 68px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); font: inherit; text-align: right; cursor: pointer; transition: border-color .16s ease, background .16s ease, transform .16s ease; }
+.inventory-count-choice > i { display: grid; width: 37px; height: 37px; flex: 0 0 37px; place-items: center; border-radius: 11px; background: var(--surface); color: var(--muted); }
+.inventory-count-choice > span { display: grid; gap: 3px; min-width: 0; }
+.inventory-count-choice strong { font-size: .75rem; }
+.inventory-count-choice small { color: var(--muted); font-size: .64rem; line-height: 1.55; }
+.inventory-count-choice:hover { border-color: color-mix(in srgb, var(--blue) 60%, var(--line)); transform: translateY(-1px); }
+.inventory-count-choice.is-selected { border-color: var(--blue); background: color-mix(in srgb, var(--blue-bg) 65%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 12%, transparent); }
+.inventory-count-choice.is-selected > i { background: var(--blue-bg); color: var(--blue); }
+.inventory-count-choice:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.inventory-count-setup-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--muted); font-size: .68rem; line-height: 1.7; text-align: right; }
+.inventory-count-setup-note i { margin-top: 3px; color: var(--blue); }
+.inventory-count-start-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-width: min(100%, 250px); margin-top: 8px; }
+.inventory-count-sessions h2 { margin: 0 0 14px; font-size: 1rem; }
+.inventory-count-sessions > p { margin: 12px 0 0; color: var(--muted); font-size: .72rem; line-height: 1.7; }
+.inventory-count-session-list { display: grid; gap: 10px; }
+.inventory-count-session-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 15px; background: var(--bg); }
+.inventory-count-session-info { display: grid; gap: 4px; min-width: 0; }
+.inventory-count-session-info strong { font-size: .82rem; }
+.inventory-count-session-info small { color: var(--muted); font-size: .69rem; line-height: 1.6; }
+.inventory-count-session-actions { display: flex; flex-wrap: wrap; gap: 7px; flex: 0 0 auto; }
+.inventory-count-session-actions button { min-height: 40px; padding: 7px 12px; color: var(--blue); font-size: .7rem; }
+.inventory-count-session-actions button[data-abandon-session] { border-color: color-mix(in srgb, var(--danger) 36%, var(--line)); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); color: var(--danger); }
+.inventory-count-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.inventory-count-summary-card { display: grid; gap: 5px; min-width: 0; padding: 14px 15px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.inventory-count-summary-card > span { color: var(--muted); font-size: .69rem; font-weight: 700; }
+.inventory-count-summary-card strong { overflow-wrap: anywhere; color: var(--text); font-size: clamp(.95rem, 2.3vw, 1.22rem); line-height: 1.4; }
+.inventory-count-summary-card small { color: var(--muted); font-size: .62rem; line-height: 1.6; }
+.inventory-count-progress { position: fixed; bottom: calc(12px + env(safe-area-inset-bottom)); left: 50%; z-index: 50; display: grid; width: min(1000px, calc(100% - 22px)); gap: 8px; margin: 0; padding: 15px 17px; transform: translateX(-50%); border: 1px solid color-mix(in srgb, var(--blue) 24%, var(--line)); border-radius: 16px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: 0 10px 26px rgba(0, 0, 0, .24); backdrop-filter: blur(12px); }
+.inventory-count-progress-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .75rem; }
+.inventory-count-progress-label span { color: var(--blue); font-weight: 900; }
+.inventory-count-progress-track { height: 9px; overflow: hidden; border-radius: 999px; background: var(--line); direction: ltr; }
+.inventory-count-progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3287ec, #43c77d); transition: width .25s ease; }
+.inventory-count-product-card { display: grid; gap: 18px; padding: clamp(20px, 4vw, 34px); border: 1px solid color-mix(in srgb, var(--blue) 25%, var(--line)); border-radius: 24px; background: linear-gradient(145deg, color-mix(in srgb, var(--blue-bg) 72%, var(--surface)), var(--surface) 52%); box-shadow: var(--shadow); }
+.inventory-count-rack-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.inventory-count-rack-heading > div { display: grid; gap: 3px; }
+.inventory-count-rack-heading small { color: var(--blue); font-size: .7rem; font-weight: 900; }
+.inventory-count-rack-heading h2 { margin: 0; font-size: clamp(1.35rem, 4vw, 1.8rem); }
+.inventory-count-rack-heading > span { flex: 0 0 auto; padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .68rem; font-weight: 800; }
+.inventory-count-rack-list { display: grid; gap: 10px; }
+.inventory-count-rack-row { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.inventory-count-rack-row.is-counted { border-color: color-mix(in srgb, var(--green) 34%, var(--line)); }
+.inventory-count-rack-product { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.inventory-count-rack-product-name { display: grid; gap: 3px; min-width: 0; }
+.inventory-count-rack-product-name strong { overflow-wrap: anywhere; font-size: .83rem; }
+.inventory-count-rack-product-name small { color: var(--muted); font-size: .67rem; }
+.inventory-count-rack-quantity { display: grid; justify-items: center; gap: 2px; min-width: 76px; padding: 7px 10px; border-radius: 11px; background: var(--bg); }
+.inventory-count-rack-quantity small { color: var(--muted); font-size: .58rem; }
+.inventory-count-rack-quantity strong { color: var(--blue); font-size: 1.1rem; direction: ltr; }
+.inventory-count-rack-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; direction: ltr; }
+.inventory-count-rack-actions button { min-width: 0; min-height: 42px; direction: rtl; font-size: .72rem; }
+.inventory-count-rack-actions .inventory-count-correct { border-color: color-mix(in srgb, var(--green) 42%, var(--line)); background: var(--green-bg); color: var(--green); }
+.inventory-count-rack-actions .inventory-count-edit { border-color: color-mix(in srgb, var(--blue) 42%, var(--line)); background: var(--blue-bg); color: var(--blue); }
+.inventory-count-rack-row .inventory-count-recorded { padding: 9px 11px; }
+.inventory-count-rack-row .inventory-count-editor { grid-template-columns: minmax(0, 1fr) auto auto; }
+.inventory-count-rack-row .inventory-count-editor label { grid-column: 1 / -1; }
+.inventory-count-rack-row .inventory-count-editor .primary-button { min-width: 112px; }
+.inventory-count-product-info { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.inventory-count-product-name-slot { display: flex; align-items: center; height: 2.7em; min-width: 0; }
+.inventory-count-product-name { display: -webkit-box; max-height: 2.7em; margin: 0; overflow: hidden; color: var(--text); font-size: clamp(1.2rem, 4vw, 1.65rem); font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.inventory-count-product-category { height: 1.5em; min-height: 1.5em; margin: 0; overflow: hidden; color: var(--muted); font-size: .74rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-count-location { display: inline-flex; align-items: center; gap: 6px; max-width: 45%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .68rem; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+.inventory-count-expected { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 16px; border: 1px solid color-mix(in srgb, var(--blue) 19%, var(--line)); border-radius: 20px; background: linear-gradient(155deg, color-mix(in srgb, var(--blue-bg) 44%, var(--surface)), color-mix(in srgb, var(--bg) 82%, var(--surface))); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); text-align: right; }
+.inventory-count-expected-divider { display: block; width: 100%; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--line) 90%, var(--blue)), transparent); }
+.inventory-count-expected-reading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; direction: rtl; }
+.inventory-count-location { justify-self: start; max-width: 100%; }
+.inventory-count-expected-quantity { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; }
+.inventory-count-expected-quantity span { color: var(--muted); font-size: .75rem; }
+.inventory-count-expected-quantity strong { color: var(--blue); font-size: clamp(2rem, 8vw, 3.2rem); font-weight: 900; line-height: 1.2; direction: ltr; }
+.inventory-count-product-info .inventory-count-legacy-location { overflow: hidden; color: var(--warning); font-size: .66rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-count-product-details { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px 20px; color: var(--muted); font-size: .73rem; }
+.inventory-count-product-details span { display: inline-flex; align-items: center; gap: 7px; }
+.inventory-count-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; direction: ltr; }
+.inventory-count-actions button { min-width: 0; min-height: 56px; direction: rtl; font-size: .84rem; }
+.inventory-count-actions .inventory-count-correct,
+.inventory-count-rack-actions .inventory-count-correct { border-color: color-mix(in srgb, var(--green) 50%, var(--line)); background: linear-gradient(135deg, color-mix(in srgb, var(--green) 19%, var(--surface)), color-mix(in srgb, var(--green-bg) 82%, var(--surface))); color: var(--green); box-shadow: 0 5px 14px color-mix(in srgb, var(--green) 13%, transparent), inset 0 1px 0 rgba(255, 255, 255, .04); }
+.inventory-count-actions .inventory-count-edit,
+.inventory-count-rack-actions .inventory-count-edit { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 11%, var(--surface)), color-mix(in srgb, var(--blue-bg) 85%, var(--surface))); color: var(--blue); }
+.inventory-count-actions .inventory-count-correct:hover:not(:disabled),
+.inventory-count-rack-actions .inventory-count-correct:hover:not(:disabled) { border-color: var(--green); background: color-mix(in srgb, var(--green-bg) 94%, var(--surface)); color: var(--green); box-shadow: 0 8px 20px color-mix(in srgb, var(--green) 20%, transparent); }
+.inventory-count-actions .inventory-count-edit:hover:not(:disabled),
+.inventory-count-rack-actions .inventory-count-edit:hover:not(:disabled) { border-color: var(--blue); background: color-mix(in srgb, var(--blue-bg) 94%, var(--surface)); color: var(--blue); }
+.inventory-count-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.inventory-count-editor label { grid-column: 1 / -1; margin: 0; font-size: .77rem; }
+.inventory-count-editor input { width: 100%; min-height: 48px; margin-top: 6px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--text); font-size: 1.1rem; font-weight: 800; text-align: center; direction: ltr; }
+.inventory-count-editor input:focus { border-color: var(--blue); outline: 2px solid color-mix(in srgb, var(--blue) 25%, transparent); }
+.inventory-count-editor .primary-button { min-width: 155px; }
+.inventory-count-editor .secondary-button { min-height: 48px; }
+.inventory-count-recorded { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--green) 35%, var(--line)); border-radius: 14px; background: var(--green-bg); color: var(--green); font-size: .75rem; line-height: 1.6; }
+.inventory-count-recorded strong { font-size: .9rem; direction: ltr; }
+.inventory-count-conflict { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--line)); border-radius: 13px; background: color-mix(in srgb, var(--warning) 9%, var(--surface)); color: var(--warning); font-size: .75rem; line-height: 1.8; }
+.inventory-count-navigation { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.inventory-count-navigation button { min-height: 42px; padding: 7px 13px; color: var(--muted); font-size: .72rem; }
+.inventory-count-review { display: grid; gap: 18px; }
+.inventory-count-review-card { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.inventory-count-review-card > p { margin: 0; }
+.inventory-count-differences { display: grid; width: 100%; gap: 8px; margin: 4px 0; text-align: right; }
+.inventory-count-difference-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: .72rem; }
+.inventory-count-difference-row strong { min-width: 0; overflow-wrap: anywhere; }
+.inventory-count-difference-row span { color: var(--muted); white-space: nowrap; }
+.inventory-count-difference-row button { min-height: 36px; padding: 5px 10px; color: var(--blue); font-size: .7rem; white-space: nowrap; }
+.inventory-count-no-differences { padding: 13px; border: 1px solid color-mix(in srgb, var(--green) 34%, var(--line)); border-radius: 12px; background: var(--green-bg); color: var(--green); font-size: .77rem; }
+.inventory-count-apply-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; width: min(100%, 360px); min-height: 52px; margin-top: 4px; }
+.inventory-count-applying { min-height: 240px; padding: 42px 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); }
+.inventory-count-applying h2 { margin: 0; color: var(--text); font-size: 1.1rem; }
+.inventory-count-applying p { max-width: 520px; margin: 0; font-size: .77rem; line-height: 1.8; }
+.inventory-count-completed { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.inventory-count-completed-icon { width: 70px; height: 70px; border-color: color-mix(in srgb, var(--green) 38%, var(--line)); background: var(--green-bg); color: var(--green); font-size: 2rem; }
+.inventory-count-completed .inventory-count-summary { width: 100%; margin: 5px 0; text-align: right; }
+.inventory-count-completed .primary-button { min-height: 48px; }
+.inventory-count-confirm-dialog { width: min(calc(100% - 28px), 460px); padding: 26px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); text-align: center; }
+.inventory-count-confirm-dialog::backdrop { background: rgba(5, 11, 20, .64); backdrop-filter: blur(3px); }
+.inventory-count-confirm-dialog .inventory-count-dialog-icon { margin: 0 auto 12px; }
+.inventory-count-confirm-dialog h2 { margin: 0; font-size: 1.15rem; }
+.inventory-count-confirm-dialog p { margin: 10px 0 20px; color: var(--muted); font-size: .78rem; line-height: 1.8; }
+.inventory-count-dialog-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
+.inventory-count-dialog-actions button { min-height: 46px; }
+.inventory-count-page :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+@media (max-width: 700px) {
+    .inventory-count-header { min-height: 66px; padding: 9px 13px; }
+    .inventory-count-brand img { width: 35px; height: 35px; flex-basis: 35px; border-radius: 10px; }
+    .inventory-count-account { gap: 6px; }
+    .inventory-count-account > span { display: none; }
+    .inventory-count-back { min-height: 38px; padding: 7px 9px; font-size: .68rem; }
+    .inventory-count-main { width: min(100% - 22px, 1000px); padding-top: 24px; }
+    .inventory-count-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .inventory-count-summary-card { padding: 12px; }
+    .inventory-count-session-card { align-items: stretch; flex-direction: column; }
+    .inventory-count-session-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .inventory-count-session-actions button { width: 100%; }
+    .inventory-count-scope-grid { grid-template-columns: 1fr; }
+    .inventory-count-choice { min-height: 62px; }
+    .inventory-count-product-top { flex-direction: column; }
+    .inventory-count-location { max-width: 100%; }
+    .inventory-count-product-card { gap: 14px; }
+    .inventory-count-rack-product { grid-template-columns: minmax(0, 1fr) auto; }
+    .inventory-count-rack-row .inventory-count-editor { grid-template-columns: 1fr; }
+    .inventory-count-rack-row .inventory-count-editor label { grid-column: auto; }
+    .inventory-count-rack-row .inventory-count-editor .primary-button, .inventory-count-rack-row .inventory-count-editor .secondary-button { width: 100%; }
+    .inventory-count-work:not([hidden]) { gap: 14px; }
+    .inventory-count-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .inventory-count-actions button { min-height: 54px; padding-inline: 6px; font-size: .72rem; }
+    .inventory-count-editor { grid-template-columns: 1fr; }
+    .inventory-count-editor label { grid-column: auto; }
+    .inventory-count-editor .primary-button, .inventory-count-editor .secondary-button { width: 100%; }
+    .inventory-count-difference-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .inventory-count-difference-row button { grid-column: 1 / -1; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .inventory-count-spinner { animation-duration: 2s; }
+    .inventory-count-progress-track span { transition: none; }
+    .inventory-count-page button { transition: none; }
+}

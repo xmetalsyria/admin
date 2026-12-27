@@ -77,6 +77,40 @@ test('anonymous users cannot access registered-user data', async () => {
     await assertFails(getDoc(doc(anonymousDb, 'users', uid, 'items', 'item-1')));
 });
 
+test('registered users can read and write their own inventory-count sessions and entries', async () => {
+    const uid = `inventory-owner-${randomBytes(4).toString('hex')}`;
+    const db = userContext(uid).firestore();
+    const sessionRef = doc(db, 'users', uid, 'inventoryCountSessions', 'session-1');
+    const entryRef = doc(sessionRef, 'entries', 'entry-1');
+
+    await assertSucceeds(setDoc(sessionRef, { status: 'counting' }));
+    await assertSucceeds(setDoc(entryRef, { productName: 'Owner product', countedQuantity: 2 }));
+
+    const entry = await assertSucceeds(getDoc(entryRef));
+    assert.equal(entry.data().countedQuantity, 2);
+});
+
+test('other and anonymous users cannot modify inventory-count sessions or entries', async () => {
+    const uid = `inventory-owner-${randomBytes(4).toString('hex')}`;
+    const ownerDb = userContext(uid).firestore();
+    const sessionRef = doc(ownerDb, 'users', uid, 'inventoryCountSessions', 'session-1');
+    const entryRef = doc(sessionRef, 'entries', 'entry-1');
+    await assertSucceeds(setDoc(sessionRef, { status: 'counting' }));
+    await assertSucceeds(setDoc(entryRef, { productName: 'Owner product' }));
+
+    const otherDb = userContext(`${uid}-other`).firestore();
+    const otherSessionRef = doc(otherDb, 'users', uid, 'inventoryCountSessions', 'session-1');
+    await assertFails(setDoc(otherSessionRef, { status: 'changed' }));
+    await assertFails(setDoc(doc(otherSessionRef, 'entries', 'entry-1'), { productName: 'Changed product' }));
+
+    const anonymousDb = testEnv.authenticatedContext(`${uid}-guest`, {
+        firebase: { sign_in_provider: 'anonymous' }
+    }).firestore();
+    const anonymousSessionRef = doc(anonymousDb, 'users', uid, 'inventoryCountSessions', 'session-1');
+    await assertFails(setDoc(anonymousSessionRef, { status: 'changed' }));
+    await assertFails(setDoc(doc(anonymousSessionRef, 'entries', 'entry-1'), { productName: 'Changed product' }));
+});
+
 test('account approval documents are no longer available to client accounts', async () => {
     const uid = `no-approval-${randomBytes(4).toString('hex')}`;
     const db = userContext(uid).firestore();

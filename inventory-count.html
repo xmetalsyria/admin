@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="إدارة">
+    <script>
+        var themeStorageKey = 'xmetalMobAdminTheme:profit-zone-e03c6';
+        try {
+            var themePreference = localStorage.getItem(themeStorageKey) || 'system';
+            if (['system', 'light', 'dark'].indexOf(themePreference) === -1) themePreference = 'system';
+            var systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var initialTheme = themePreference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themePreference;
+            document.documentElement.dataset.themePreference = themePreference;
+            document.documentElement.dataset.theme = initialTheme;
+            document.querySelector('meta[name="theme-color"]').content = initialTheme === 'dark' ? '#0b1220' : '#f4f7fb';
+        } catch (error) {
+            console.warn('Unable to restore saved theme preference.', error);
+        }
+    </script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <title>جرد المخزون - إدارة</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
+    <link rel="stylesheet" href="css/mob-admin.css?v=rack-location-fields-1">
+    <link rel="stylesheet" href="css/inventory-count.css?v=inventory-progress-dock-2">
+</head>
+<body class="mob-admin-page inventory-count-page">
+    <header class="inventory-count-header">
+        <a class="inventory-count-brand" href="index.html">
+            <img src="icons/icon-180.png" alt="">
+            <span><strong>إدارة</strong><small>جرد المخزون</small></span>
+        </a>
+        <a class="inventory-count-back" href="index.html"><i class="fas fa-arrow-right" aria-hidden="true"></i><span>العودة للتطبيق</span></a>
+    </header>
+
+    <main class="inventory-count-main">
+        <section class="inventory-count-loading" id="inventoryAuthLoading" aria-live="polite">
+            <span class="inventory-count-spinner" aria-hidden="true"></span>
+            <strong>جارٍ استعادة جلسة التطبيق...</strong>
+        </section>
+
+        <section class="inventory-count-app" id="inventoryCountApp" hidden>
+            <p class="inventory-count-message" id="inventoryCountMessage" role="status" aria-live="polite" hidden></p>
+            <p class="inventory-count-error" id="inventoryCountError" role="alert" hidden></p>
+
+            <section class="inventory-count-home" id="inventoryCountHome" hidden>
+                <div class="inventory-count-home-card">
+                    <span class="inventory-count-home-icon"><i class="fas fa-warehouse" aria-hidden="true"></i></span>
+                    <h2>ابدأ جردًا منظّمًا</h2>
+                    <p>اختر ترتيب العرض ونطاق المنتجات. ستُحفظ جلسة الجرد لاستكمالها لاحقًا، وتبقى الكميات دون تغيير حتى تعتمد النتائج.</p>
+                    <div class="inventory-count-setup" id="inventoryCountSetup">
+                        <fieldset class="inventory-count-choice-group">
+                            <legend>ترتيب الجرد</legend>
+                            <div class="inventory-count-choice-grid">
+                                <button class="inventory-count-choice is-selected" type="button" data-inventory-sort="name" aria-pressed="true">
+                                    <i class="fas fa-arrow-down-a-z" aria-hidden="true"></i>
+                                    <span><strong>أبجديًا</strong><small>ترتيب أسماء المنتجات</small></span>
+                                </button>
+                                <button class="inventory-count-choice" type="button" data-inventory-sort="rack" aria-pressed="false">
+                                    <i class="fas fa-layer-group" aria-hidden="true"></i>
+                                    <span><strong>حسب رقم الرف</strong><small>تصاعديًا، مع تجميع منتجات كل رف</small></span>
+                                </button>
+                            </div>
+                        </fieldset>
+                        <fieldset class="inventory-count-choice-group">
+                            <legend>نطاق المنتجات</legend>
+                            <div class="inventory-count-choice-grid inventory-count-scope-grid">
+                                <button class="inventory-count-choice is-selected" type="button" data-inventory-scope="available" aria-pressed="true">
+                                    <i class="fas fa-box-open" aria-hidden="true"></i>
+                                    <span><strong>المتوفرة فقط</strong><small>استبعاد الكمية صفر</small></span>
+                                </button>
+                                <button class="inventory-count-choice" type="button" data-inventory-scope="all" aria-pressed="false">
+                                    <i class="fas fa-boxes-stacked" aria-hidden="true"></i>
+                                    <span><strong>جرد الجميع</strong><small>المتوفر والصفري معًا</small></span>
+                                </button>
+                                <button class="inventory-count-choice" type="button" data-inventory-scope="zero" aria-pressed="false">
+                                    <i class="fas fa-box" aria-hidden="true"></i>
+                                    <span><strong>صفرية المخزون فقط</strong><small>مراجعتها في جرد مستقل</small></span>
+                                </button>
+                            </div>
+                        </fieldset>
+                        <p class="inventory-count-setup-note"><i class="fas fa-circle-info" aria-hidden="true"></i> المنتجات بلا رقم رف ستظهر في مجموعة مستقلة في نهاية جرد الرفوف.</p>
+                    </div>
+                    <button class="primary-button inventory-count-start-button" id="inventoryStartButton" type="button"><i class="fas fa-play" aria-hidden="true"></i> بدء جرد جديد</button>
+                </div>
+                <div class="inventory-count-sessions" id="inventoryOpenSessions" hidden>
+                    <h2>جلسات غير مكتملة</h2>
+                    <div id="inventorySessionList"></div>
+                    <p>لا يمكن بدء جرد جديد قبل استكمال الجلسة السابقة أو إلغائها.</p>
+                </div>
+            </section>
+
+            <section class="inventory-count-work" id="inventoryCountWork" hidden>
+                <article class="inventory-count-product-card" id="inventoryCountProduct"></article>
+                <div class="inventory-count-summary" id="inventoryCountSummary"></div>
+                <div class="inventory-count-progress">
+                    <div class="inventory-count-progress-label"><strong id="inventoryProgressText"></strong><span id="inventoryProgressPercent"></span></div>
+                    <div class="inventory-count-progress-track"><span id="inventoryProgressBar"></span></div>
+                </div>
+            </section>
+
+            <section class="inventory-count-review" id="inventoryCountReview" hidden>
+                <div class="inventory-count-summary" id="inventoryReviewSummary"></div>
+                <div class="inventory-count-review-card">
+                    <span class="inventory-count-review-icon"><i class="fas fa-magnifying-glass-chart" aria-hidden="true"></i></span>
+                    <h2>مراجعة نتائج الجرد</h2>
+                    <p id="inventoryReviewDescription"></p>
+                    <div class="inventory-count-differences" id="inventoryCountDifferences"></div>
+                    <button class="primary-button inventory-count-apply-button" id="inventoryApplyButton" type="button"><i class="fas fa-check-double" aria-hidden="true"></i> اعتماد الجرد وتحديث المخزون</button>
+                </div>
+            </section>
+
+            <section class="inventory-count-applying" id="inventoryCountApplying" hidden>
+                <span class="inventory-count-spinner" aria-hidden="true"></span>
+                <h2 id="inventoryApplyingTitle">اعتماد التغييرات</h2>
+                <p id="inventoryApplyingText">تُحفظ التغييرات بشكل آمن، ويمكن استكمال العملية إذا انقطع الاتصال.</p>
+                <button class="primary-button" id="inventoryResumeApply" type="button" hidden>استكمال الاعتماد</button>
+            </section>
+
+            <section class="inventory-count-completed" id="inventoryCountCompleted" hidden>
+                <span class="inventory-count-completed-icon"><i class="fas fa-circle-check" aria-hidden="true"></i></span>
+                <h2>اكتمل الجرد</h2>
+                <p id="inventoryCompletedDescription"></p>
+                <div class="inventory-count-summary" id="inventoryCompletedSummary"></div>
+                <button class="primary-button" id="inventoryStartAnother" type="button"><i class="fas fa-rotate" aria-hidden="true"></i> بدء جرد جديد</button>
+            </section>
+        </section>
+    </main>
+
+    <dialog class="inventory-count-confirm-dialog" id="inventoryApplyDialog" aria-labelledby="inventoryApplyDialogTitle">
+        <span class="inventory-count-dialog-icon"><i class="fas fa-shield-halved" aria-hidden="true"></i></span>
+        <h2 id="inventoryApplyDialogTitle">اعتماد نتائج الجرد؟</h2>
+        <p id="inventoryApplyDialogDescription"></p>
+        <div class="inventory-count-dialog-actions">
+            <button class="secondary-button" id="inventoryCancelApply" type="button">مراجعة مرة أخرى</button>
+            <button class="primary-button" id="inventoryConfirmApply" type="button">نعم، اعتمد الجرد</button>
+        </div>
+    </dialog>
+
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" crossorigin="anonymous"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" crossorigin="anonymous"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js" crossorigin="anonymous"></script>
+    <script src="js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1"></script>
+    <script src="js/guest-local-store.js?v=guest-inventory-sessions-1"></script>
+    <script src="js/firestore-online-writes.js?v=account-gate-removal-1"></script>
+    <script src="js/mob-admin-helpers.js?v=rack-number-normalization-1"></script>
+    <script src="js/inventory-count-helpers.js?v=rack-grouping-1"></script>
+    <script src="js/inventory-count.js?v=shared-session-count-1"></script>
+</body>
+</html>

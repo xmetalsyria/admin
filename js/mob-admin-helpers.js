@@ -12,6 +12,25 @@
         return Number.isFinite(parsed) ? parsed : null;
     }
 
+    function normalizeRackNumber(value) {
+        if (typeof value === 'number') {
+            return Number.isSafeInteger(value) && value > 0 ? value : null;
+        }
+        if (value === null || value === undefined) return null;
+        var text = String(value).trim()
+            .replace(/[٠-٩]/g, function (digit) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)); })
+            .replace(/[۰-۹]/g, function (digit) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)); });
+        var match = text.match(/^(?:(?:ال)?رف\s*)?(\d+)$/);
+        if (!match) return null;
+        var rackNumber = Number(match[1]);
+        return Number.isSafeInteger(rackNumber) && rackNumber > 0 ? rackNumber : null;
+    }
+
+    function formatRackLocation(value) {
+        var rackNumber = normalizeRackNumber(value);
+        return rackNumber === null ? '' : 'الرف ' + rackNumber;
+    }
+
     function formatCurrencyInput(value) {
         var amount = finiteNumber(value);
         return amount === null ? null : new Intl.NumberFormat('en-US', { maximumFractionDigits: 20 }).format(amount);
@@ -21,6 +40,13 @@
         var amount = finiteNumber(value);
         if (amount === null) return null;
         var wholeAmount = Math.trunc(amount);
+        return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(wholeAmount === 0 ? 0 : wholeAmount);
+    }
+
+    function formatSecondaryCurrencyDisplayAmount(value) {
+        var amount = finiteNumber(value);
+        if (amount === null) return null;
+        var wholeAmount = Math.round(amount);
         return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(wholeAmount === 0 ? 0 : wholeAmount);
     }
 
@@ -277,8 +303,11 @@
 
     var helpers = {
         finiteNumber: finiteNumber,
+        normalizeRackNumber: normalizeRackNumber,
+        formatRackLocation: formatRackLocation,
         formatCurrencyInput: formatCurrencyInput,
         formatSecondaryCurrencyAmount: formatSecondaryCurrencyAmount,
+        formatSecondaryCurrencyDisplayAmount: formatSecondaryCurrencyDisplayAmount,
         convertCurrencyToPrimary: convertCurrencyToPrimary,
         shouldDisplayMissingRateNotice: shouldDisplayMissingRateNotice,
         formatExportFilenameSuffix: formatExportFilenameSuffix,
