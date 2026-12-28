@@ -428,9 +428,15 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 .bulk-product-field-heading { display: flex; align-items: center; justify-content: flex-start; gap: 7px; min-width: 0; color: var(--text); line-height: 1.4; }
 .bulk-product-purchase-label { color: #f3a3aa; }
 .bulk-product-sale-label { color: #8bd9a3; }
+.bulk-product-second-sale-label { min-width: 0; overflow-wrap: anywhere; color: #9bc9ff; }
 :root[data-theme="light"] .bulk-product-purchase-label { color: #b34a53; }
 :root[data-theme="light"] .bulk-product-sale-label { color: #277847; }
+:root[data-theme="light"] .bulk-product-second-sale-label { color: #2869a8; }
 .bulk-product-quantity-field { display: grid; grid-template-rows: minmax(22px, auto) 46px; gap: 7px; min-width: 0; }
+.bulk-product-quantity-price-row { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 13px 14px; min-width: 0; }
+.bulk-product-quantity-price-row > * { min-width: 0; }
+.bulk-product-second-sale-preview-field { display: grid; grid-template-rows: minmax(22px, auto) 46px; gap: 7px; min-width: 0; font-size: .72rem; font-weight: 700; }
+.bulk-product-second-sale-preview-field output { display: flex; align-items: center; min-width: 0; min-height: 46px; padding: 9px 11px; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: .78rem; }
 .bulk-product-fields > label[for^="bulkProductName-"],
 .bulk-product-fields > label[for^="bulkProductQuantity-"],
 .bulk-product-fields > .bulk-product-quantity-field,

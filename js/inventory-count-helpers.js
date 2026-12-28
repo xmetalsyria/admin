@@ -34,6 +34,81 @@
         });
     }
 
+    function filterProductsByCategory(products, categoryId) {
+        if (typeof categoryId !== 'string' || !categoryId.trim()) {
+            throw new Error('يجب اختيار فئة صالحة للجرد.');
+        }
+        return (Array.isArray(products) ? products : []).filter(function (product) {
+            return String(product.categoryId || '') === categoryId;
+        });
+    }
+
+    function initialLetter(name) {
+        var initial = Array.from(String(name || '').trim())[0] || '';
+        if ('أإآٱ'.indexOf(initial) !== -1) return 'ا';
+        return initial.toLocaleLowerCase('ar');
+    }
+
+    function getProductInitialLetters(products) {
+        var arabicLetters = Array.from('ابتثجحخدذرزسشصضطظعغفقكلمنهوي');
+        var otherLetters = new Set();
+        (Array.isArray(products) ? products : []).forEach(function (product) {
+            var letter = initialLetter(product.name);
+            if (letter && arabicLetters.indexOf(letter) === -1) otherLetters.add(letter);
+        });
+        return arabicLetters.concat(Array.from(otherLetters).sort(function (first, second) {
+            return first.localeCompare(second, 'ar', { sensitivity: 'base' });
+        }));
+    }
+
+    function filterProductsByInitialLetter(products, letter) {
+        var source = Array.isArray(products) ? products : [];
+        if (letter === '') return source.slice();
+        if (typeof letter !== 'string' || Array.from(letter.trim()).length !== 1) {
+            throw new Error('حرف الجرد المحدد غير صالح.');
+        }
+        var normalizedLetter = initialLetter(letter);
+        return source.filter(function (product) {
+            return initialLetter(product.name) === normalizedLetter;
+        });
+    }
+
+    function filterProductsByLocation(products, locationKey) {
+        var source = Array.isArray(products) ? products : [];
+        if (locationKey === '') return source.slice();
+        if (typeof locationKey !== 'string' || !locationKey.trim()) {
+            throw new Error('مكان الجرد المحدد غير صالح.');
+        }
+        return source.filter(function (product) {
+            return String(product.inventoryLocationKey || '') === locationKey;
+        });
+    }
+
+    function normalizeStockRevision(value) {
+        if (value === null || value === undefined || value === '') return 0;
+        var revision = finiteNumber(value);
+        return revision !== null && Number.isSafeInteger(revision) && revision >= 0 ? revision : null;
+    }
+
+    function normalizeUpdatedAt(value) {
+        if (value === null || value === undefined || value === '') return null;
+        if (value instanceof Date) return value.getTime();
+        if (value && typeof value.toMillis === 'function') return value.toMillis();
+        return finiteNumber(value);
+    }
+
+    function stockVersionChanged(expected, current) {
+        var expectedQuantity = normalizeQuantity(expected && expected.quantity);
+        var currentQuantity = normalizeQuantity(current && current.quantity);
+        var expectedRevision = normalizeStockRevision(expected && expected.stockRevision);
+        var currentRevision = normalizeStockRevision(current && current.stockRevision);
+        return expectedQuantity === null || currentQuantity === null ||
+            expectedRevision === null || currentRevision === null ||
+            expectedQuantity !== currentQuantity ||
+            expectedRevision !== currentRevision ||
+            normalizeUpdatedAt(expected && expected.updatedAt) !== normalizeUpdatedAt(current && current.updatedAt);
+    }
+
     function sortProducts(products, sortMode) {
         return (Array.isArray(products) ? products : []).slice().sort(function (first, second) {
             var firstName = String(first.name || '');
@@ -120,6 +195,12 @@
         normalizeQuantity: normalizeQuantity,
         normalizePurchasePrice: normalizePurchasePrice,
         filterProductsByStockScope: filterProductsByStockScope,
+        filterProductsByCategory: filterProductsByCategory,
+        getProductInitialLetters: getProductInitialLetters,
+        filterProductsByInitialLetter: filterProductsByInitialLetter,
+        filterProductsByLocation: filterProductsByLocation,
+        normalizeStockRevision: normalizeStockRevision,
+        stockVersionChanged: stockVersionChanged,
         sortProducts: sortProducts,
         groupEntriesByRack: groupEntriesByRack,
         summarizeEntries: summarizeEntries,

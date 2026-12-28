@@ -61,7 +61,8 @@
         }
     };
     window.xmetalDatabase = db;
-    var SOURCE = 'mob-admin';
+    // Keep existing counter document IDs so their saved sequences continue uninterrupted.
+    var LEGACY_COUNTER_NAMESPACE = 'mob-admin';
     var accountProfile = { uid: '', displayName: '', phoneNumber: '' };
     var pendingRegistrationProfile = null;
     var pendingRegistrationProfileWrite = null;
@@ -466,12 +467,15 @@
             var quantity = Number(sale.quantity) || 0;
             if (quantity <= 0 || quantity > stockBefore) throw new Error('الكمية المتوفرة غير كافية.');
             var stockAfter = stockBefore - quantity;
-            transaction.update(itemRef, { quantity: stockAfter, updatedAt: Date.now() });
+            transaction.update(itemRef, {
+                quantity: stockAfter,
+                stockRevision: databaseFieldValue.increment(1),
+                updatedAt: Date.now()
+            });
             transaction.set(saleRef, sanitizeFirestoreData(sale));
             transaction.set(counterRef, {
                 saleId: counterRef.id,
                 type: 'sale-counter',
-                source: SOURCE,
                 timestamp: 0,
                 saleCounter: saleNumber,
                 updatedAt: Date.now()
@@ -513,12 +517,15 @@
             if (quantity <= 0 || quantity > stockBefore) throw new Error('الكمية المتوفرة غير كافية.');
             var stockAfter = stockBefore - quantity;
             sale.saleNumber = formatSerialNumber('Sale', saleNumber);
-            transaction.update(itemRef, { quantity: stockAfter, updatedAt: Date.now() });
+            transaction.update(itemRef, {
+                quantity: stockAfter,
+                stockRevision: databaseFieldValue.increment(1),
+                updatedAt: Date.now()
+            });
             transaction.set(saleRef, sanitizeFirestoreData(sale));
             transaction.set(counterRef, {
                 saleId: counterRef.id,
                 type: 'sale-counter',
-                source: SOURCE,
                 timestamp: 0,
                 saleCounter: saleNumber,
                 updatedAt: Date.now()
@@ -553,7 +560,11 @@
                 var stockBefore = Number(item.quantity) || 0;
                 var stockAfter = stockBefore - quantityDifference;
                 if (stockAfter < 0) throw new Error('الكمية المتوفرة غير كافية.');
-                transaction.update(itemRef, { quantity: stockAfter, updatedAt: Date.now() });
+                transaction.update(itemRef, {
+                    quantity: stockAfter,
+                    stockRevision: databaseFieldValue.increment(1),
+                    updatedAt: Date.now()
+                });
                 result.quantity = stockAfter;
                 result.movement = {
                     itemId: String(updatedSale.itemId),
@@ -2271,7 +2282,7 @@
         draft.itemId = draft.isRegistered ? savedDraft.itemId : '';
         draft.name = typeof savedDraft.name === 'string' ? savedDraft.name : '';
         draft.note = typeof savedDraft.note === 'string' ? savedDraft.note : '';
-        ['purchasePrice', 'salePrice', 'quantity'].forEach(function (field) {
+        ['purchasePrice', 'salePrice', 'secondSalePrice', 'quantity'].forEach(function (field) {
             var value = savedDraft[field];
             draft[field] = value === null || value === undefined ? '' : String(value);
         });
@@ -2280,17 +2291,22 @@
             : null;
         draft.originalPurchasePricePrimary = registeredItem ? number(registeredItem.purchasePrice) : null;
         draft.originalSalePricePrimary = registeredItem ? number(registeredItem.salePrice) : null;
+        draft.originalSecondSalePricePrimary = registeredItem ? number(registeredItem.secondSalePrice) : null;
         draft.purchasePriceEdited = typeof savedDraft.purchasePriceEdited === 'boolean' ? savedDraft.purchasePriceEdited : null;
         draft.salePriceEdited = typeof savedDraft.salePriceEdited === 'boolean' ? savedDraft.salePriceEdited : null;
-        ['purchase', 'sale'].forEach(function (field) {
+        draft.secondSalePriceEdited = typeof savedDraft.secondSalePriceEdited === 'boolean' ? savedDraft.secondSalePriceEdited : null;
+        ['purchase', 'sale', 'secondSale'].forEach(function (field) {
             var priceField = field + 'Price';
             var currencyField = field + 'Currency';
             var savedMode = savedDraft[currencyField] === 'secondary' || savedDraft[currencyField] === 'primary'
                 ? savedDraft[currencyField]
-                : defaultCurrencyModeValue;
+                : field === 'secondSale' ? defaultCurrencyMode('sale') : defaultCurrencyModeValue;
             var enteredPrice = bulkDraftNumber(draft, priceField);
             var editedProperty = priceField + 'Edited';
-            var originalPrice = draft[field === 'purchase' ? 'originalPurchasePricePrimary' : 'originalSalePricePrimary'];
+            var originalProperty = field === 'purchase'
+                ? 'originalPurchasePricePrimary'
+                : field === 'sale' ? 'originalSalePricePrimary' : 'originalSecondSalePricePrimary';
+            var originalPrice = draft[originalProperty];
             if (draft.isRegistered && draft[editedProperty] === null) {
                 var previousExactAmount = originalPrice === null
                     ? null
@@ -2323,12 +2339,17 @@
 
     function bulkDraftPricePrimary(draft, field) {
         var editedProperty = field + 'Edited';
-        var originalProperty = field === 'purchasePrice' ? 'originalPurchasePricePrimary' : 'originalSalePricePrimary';
+        var originalProperty = field === 'purchasePrice'
+            ? 'originalPurchasePricePrimary'
+            : field === 'salePrice' ? 'originalSalePricePrimary' : 'originalSecondSalePricePrimary';
         if (draft.isRegistered && draft[editedProperty] === false && draft[originalProperty] !== null) {
             return draft[originalProperty];
         }
         var amount = bulkDraftNumber(draft, field);
-        return amount === null ? null : valueToPrimary(amount, draft[field === 'purchasePrice' ? 'purchaseCurrency' : 'saleCurrency']);
+        var currencyField = field === 'purchasePrice'
+            ? 'purchaseCurrency'
+            : field === 'salePrice' ? 'saleCurrency' : 'secondSaleCurrency';
+        return amount === null ? null : valueToPrimary(amount, draft[currencyField]);
     }
 
     function normalizeProductName(name) {
@@ -2402,6 +2423,7 @@
         }
         var purchaseCurrency = defaultCurrencyMode('purchase');
         var saleCurrency = defaultCurrencyMode('sale');
+        var secondSaleCurrency = defaultCurrencyMode('sale');
         return {
             id: String(bulkProductDraftSequence),
             itemId: String(item.id),
@@ -2416,6 +2438,10 @@
             saleCurrency: saleCurrency,
             salePriceEdited: false,
             originalSalePricePrimary: number(item.salePrice),
+            secondSalePrice: priceInput(item.secondSalePrice, secondSaleCurrency),
+            secondSaleCurrency: secondSaleCurrency,
+            secondSalePriceEdited: false,
+            originalSecondSalePricePrimary: number(item.secondSalePrice),
             quantity: '1'
         };
     }
@@ -2447,8 +2473,13 @@
     function bulkProductHasBelowCost(draft) {
         var purchasePricePrimary = bulkDraftPricePrimary(draft, 'purchasePrice');
         var salePricePrimary = bulkDraftPricePrimary(draft, 'salePrice');
-        if (purchasePricePrimary === null || salePricePrimary === null) return false;
-        return purchasePricePrimary !== null && salePricePrimary !== null && salePricePrimary < purchasePricePrimary;
+        if (purchasePricePrimary === null) return false;
+        if (salePricePrimary !== null && salePricePrimary < purchasePricePrimary) return true;
+        if (!currency.secondSalePriceEnabled) return false;
+        var secondSalePricePrimary = currency.secondSalePriceMode === 'manual'
+            ? bulkDraftPricePrimary(draft, 'secondSalePrice')
+            : secondSalePrice({ salePrice: salePricePrimary });
+        return secondSalePricePrimary !== null && secondSalePricePrimary < purchasePricePrimary;
     }
 
     function updateBulkProductProfitLabel(row, draft) {
@@ -2475,11 +2506,23 @@
             preview.textContent = '';
             return;
         }
-        var currencyField = field === 'purchasePrice' ? 'purchaseCurrency' : 'saleCurrency';
+        var currencyField = field === 'purchasePrice'
+            ? 'purchaseCurrency'
+            : field === 'salePrice' ? 'saleCurrency' : 'secondSaleCurrency';
         var mode = effectiveCurrencyMode(draft[currencyField]);
         var counterpart = mode === 'secondary' ? primary(amount) : secondary(amount);
         preview.textContent = '≈ ' + (mode === 'secondary' ? price(counterpart) : secondaryPrice(counterpart)) + ' ' + (mode === 'secondary' ? '$' : secondaryCurrencyName());
         preview.hidden = false;
+    }
+
+    function updateBulkProductSecondSalePreview(row, draft) {
+        var preview = row.querySelector('[data-bulk-second-sale-preview]');
+        if (!preview) return;
+        var salePricePrimary = bulkDraftPricePrimary(draft, 'salePrice');
+        var secondPricePrimary = secondSalePrice({ salePrice: salePricePrimary });
+        var mode = effectiveCurrencyMode(draft.secondSaleCurrency || defaultCurrencyMode('sale'));
+        var amount = secondPricePrimary === null ? null : saleValueFromPrimary(secondPricePrimary, mode);
+        preview.textContent = amount === null || !Number.isFinite(amount) ? '—' : money(amount) + ' ' + currencyLabel(mode);
     }
 
     function bulkProductRowErrorMessage(draft) {
@@ -2509,6 +2552,8 @@
         updateBulkProductProfitLabel(row, draft);
         updateBulkProductCurrencyPreview(row, draft, 'purchasePrice');
         updateBulkProductCurrencyPreview(row, draft, 'salePrice');
+        updateBulkProductCurrencyPreview(row, draft, 'secondSalePrice');
+        updateBulkProductSecondSalePreview(row, draft);
     }
 
     function updateBulkProductRowsStatus(modal) {
@@ -2677,16 +2722,32 @@
 
     function bulkProductPriceFieldMarkup(draft, field, label) {
         var productId = esc(draft.id);
-        var inputId = 'bulkProduct' + (field === 'purchasePrice' ? 'Purchase' : 'Sale') + '-' + productId;
-        var currencyField = field === 'purchasePrice' ? 'purchaseCurrency' : 'saleCurrency';
-        var currencyMode = effectiveCurrencyMode(draft[currencyField] || defaultCurrencyMode(field === 'purchasePrice' ? 'purchase' : 'sale'));
-        var currencyLabelId = field === 'purchasePrice' ? 'purchase' : 'sale';
-        var currencyToggleLabel = field === 'purchasePrice' ? 'سعر الشراء' : 'سعر البيع';
-        return '<label class="bulk-product-price-field" for="' + inputId + '"><span class="bulk-product-field-heading"><span class="bulk-product-' + currencyLabelId + '-label">' + label + '</span><span class="bulk-product-currency"><span data-bulk-product-currency-label="' + currencyField + '" data-bulk-product-id="' + productId + '">' + esc(currencyLabel(currencyMode)) + '</span></span>' +
+        var fieldConfig = field === 'purchasePrice'
+            ? { input: 'Purchase', currency: 'purchaseCurrency', mode: 'purchase', label: 'purchase', toggleLabel: 'سعر الشراء' }
+            : field === 'salePrice'
+                ? { input: 'Sale', currency: 'saleCurrency', mode: 'sale', label: 'sale', toggleLabel: 'سعر البيع' }
+                : { input: 'SecondSale', currency: 'secondSaleCurrency', mode: 'sale', label: 'second-sale', toggleLabel: currency.secondSalePriceName };
+        var inputId = 'bulkProduct' + fieldConfig.input + '-' + productId;
+        var currencyField = fieldConfig.currency;
+        var currencyMode = effectiveCurrencyMode(draft[currencyField] || defaultCurrencyMode(fieldConfig.mode));
+        return '<label class="bulk-product-price-field" for="' + inputId + '"><span class="bulk-product-field-heading"><span class="bulk-product-' + fieldConfig.label + '-label">' + label + '</span><span class="bulk-product-currency"><span data-bulk-product-currency-label="' + currencyField + '" data-bulk-product-id="' + productId + '">' + esc(currencyLabel(currencyMode)) + '</span></span>' +
             (field === 'salePrice' ? '<small class="admin-live-profit" data-bulk-product-profit> —</small>' : '') + '</span>' +
-            '<div class="admin-currency-input bulk-product-currency-input"><input id="' + inputId + '" type="text" inputmode="decimal" enterkeyhint="next" required data-currency-amount-input data-currency-mode="' + esc(currencyMode) + '" data-bulk-product-field="' + field + '" data-bulk-product-id="' + productId + '" value="' + esc(currencyAmountInputValue(draft[field], currencyMode)) + '">' +
-            '<button type="button" data-bulk-currency-toggle="' + currencyField + '" data-bulk-product-id="' + productId + '" aria-label="تبديل عملة ' + currencyToggleLabel + '" ' + (secondaryCurrencyEnabled() ? '' : 'hidden') + '>⇄</button></div>' +
+            '<div class="admin-currency-input bulk-product-currency-input"><input id="' + inputId + '" type="text" inputmode="decimal" enterkeyhint="next" ' + (field === 'secondSalePrice' ? '' : 'required ') + 'data-currency-amount-input data-currency-mode="' + esc(currencyMode) + '" data-bulk-product-field="' + field + '" data-bulk-product-id="' + productId + '" value="' + esc(currencyAmountInputValue(draft[field], currencyMode)) + '">' +
+            '<button type="button" data-bulk-currency-toggle="' + currencyField + '" data-bulk-product-id="' + productId + '" aria-label="تبديل عملة ' + esc(fieldConfig.toggleLabel) + '" ' + (secondaryCurrencyEnabled() ? '' : 'hidden') + '>⇄</button></div>' +
             '<small class="admin-currency-preview bulk-product-currency-preview" data-bulk-currency-preview="' + field + '" aria-live="polite" hidden></small></label>';
+    }
+
+    function bulkProductSecondSalePriceFieldMarkup(draft) {
+        if (!currency.secondSalePriceEnabled) return '';
+        var label = esc(currency.secondSalePriceName);
+        if (currency.secondSalePriceMode === 'manual') {
+            return bulkProductPriceFieldMarkup(draft, 'secondSalePrice', label);
+        }
+        var mode = effectiveCurrencyMode(draft.secondSaleCurrency || defaultCurrencyMode('sale'));
+        var salePricePrimary = bulkDraftPricePrimary(draft, 'salePrice');
+        var amount = secondSalePrice({ salePrice: salePricePrimary });
+        var displayedAmount = amount === null || !Number.isFinite(amount) ? '—' : money(saleValueFromPrimary(amount, mode)) + ' ' + currencyLabel(mode);
+        return '<div class="bulk-product-second-sale-preview-field"><span class="bulk-product-field-heading"><span class="bulk-product-second-sale-label">' + label + '</span><span class="bulk-product-currency">' + esc(currencyLabel(mode)) + '</span></span><output data-bulk-second-sale-preview>' + esc(displayedAmount) + '</output></div>';
     }
 
     function setBulkProductRowExpanded(modal, toggle, expanded) {
@@ -2742,8 +2803,11 @@
             var registeredItem = draft.isRegistered
                 ? items.find(function (item) { return item && String(item.id) === String(draft.itemId); })
                 : null;
+            var registeredQuantityField = '<div class="bulk-product-quantity-field"><div class="bulk-product-field-heading is-registered-quantity"><span class="bulk-product-quantity-label-group"><label class="bulk-product-quantity-label" for="' + esc(quantityId) + '">الكمية المشتراة الجديدة</label><button type="button" class="bulk-product-quantity-help" data-bulk-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة">؟</button></span><small class="bulk-product-available-stock">المخزون الحالي: ' + esc(money(number(registeredItem && registeredItem.quantity) || 0)) + '</small></div>' + quantityInput + '</div>';
             var quantityField = draft.isRegistered
-                ? '<div class="bulk-product-quantity-field"><div class="bulk-product-field-heading is-registered-quantity"><span class="bulk-product-quantity-label-group"><label class="bulk-product-quantity-label" for="' + esc(quantityId) + '">الكمية المشتراة الجديدة</label><button type="button" class="bulk-product-quantity-help" data-bulk-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة">؟</button></span><small class="bulk-product-available-stock">المخزون الحالي: ' + esc(money(number(registeredItem && registeredItem.quantity) || 0)) + '</small></div>' + quantityInput + '</div>'
+                ? currency.secondSalePriceEnabled
+                    ? '<div class="bulk-product-quantity-price-row">' + bulkProductSecondSalePriceFieldMarkup(draft) + registeredQuantityField + '</div>'
+                    : registeredQuantityField
                 : '<label for="' + esc(quantityId) + '"><span class="bulk-product-field-heading">الكمية</span>' + quantityInput + '</label>';
             var noteField = draft.isRegistered ? '' :
                 '<label class="bulk-product-note-field" for="bulkProductNote-' + productId + '"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductNote-' + productId + '" type="text" maxlength="40" autocomplete="off" enterkeyhint="next" data-bulk-product-field="note" data-bulk-product-id="' + productId + '" value="' + esc(draft.note || '') + '" placeholder="ملاحظة اختيارية للمنتج"></label>';
@@ -2769,7 +2833,7 @@
                 bulkProductPriceFieldMarkup(draft, 'salePrice', 'سعر البيع') +
                 quantityField +
                 noteField +
-                '</div><p class="bulk-product-below-cost-warning" role="status"' + (hasBelowCost ? '' : ' hidden') + '><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>سعر البيع أقل من سعر الشراء؛ بيع المنتج بهذا السعر قد يسبب خسارة.</span></p></div></article>';
+                '</div><p class="bulk-product-below-cost-warning" role="status"' + (hasBelowCost ? '' : ' hidden') + '><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>يوجد سعر بيع أقل من سعر الشراء؛ استخدامه قد يسبب خسارة.</span></p></div></article>';
         }).join('');
         formatCurrencyAmountInputs(container);
         container.querySelectorAll('.bulk-product-row').forEach(function (row, index) {
@@ -2783,13 +2847,17 @@
     function toggleBulkProductCurrency(modal, productId, currencyField) {
         if (!secondaryCurrencyEnabled()) return;
         var draft = bulkProductDrafts.find(function (entry) { return entry.id === productId; });
-        if (!draft || (currencyField !== 'purchaseCurrency' && currencyField !== 'saleCurrency')) return;
-        var field = currencyField === 'purchaseCurrency' ? 'purchasePrice' : 'salePrice';
+        var field = currencyField === 'purchaseCurrency'
+            ? 'purchasePrice'
+            : currencyField === 'saleCurrency' ? 'salePrice' : currencyField === 'secondSaleCurrency' ? 'secondSalePrice' : '';
+        if (!draft || !field) return;
         var currentMode = effectiveCurrencyMode(draft[currencyField] || 'primary');
         var nextMode = currentMode === 'secondary' ? 'primary' : 'secondary';
         var enteredPrice = bulkDraftNumber(draft, field);
         var primaryPrice = draft.isRegistered && draft[field + 'Edited'] === false
-            ? draft[field === 'purchasePrice' ? 'originalPurchasePricePrimary' : 'originalSalePricePrimary']
+            ? draft[field === 'purchasePrice'
+                ? 'originalPurchasePricePrimary'
+                : field === 'salePrice' ? 'originalSalePricePrimary' : 'originalSecondSalePricePrimary']
             : enteredPrice === null ? null : valueToPrimary(enteredPrice, currentMode);
         if (primaryPrice !== null) {
             draft[field] = String(saleValueFromPrimary(primaryPrice, nextMode));
@@ -3207,6 +3275,34 @@
             if (purchasePrice === null || salePrice === null || !Number.isFinite(purchasePrice) || !Number.isFinite(salePrice)) {
                 return { error: 'تعذر تحويل أسعار المنتج رقم ' + (index + 1) + ' بالعملة المحددة.' };
             }
+            var secondSalePriceValue = null;
+            var secondSalePriceEdited = false;
+            if (draft.isRegistered && currency.secondSalePriceEnabled) {
+                if (currency.secondSalePriceMode === 'manual') {
+                    var secondSalePriceText = String(draft.secondSalePrice || '').trim();
+                    var secondSalePriceInput = bulkDraftNumber(draft, 'secondSalePrice');
+                    if ((secondSalePriceText && secondSalePriceInput === null) ||
+                        (secondSalePriceInput !== null && secondSalePriceInput < 0)) {
+                        return { error: 'أدخل سعرًا إضافيًا صحيحًا للمنتج رقم ' + (index + 1) + '.' };
+                    }
+                    secondSalePriceEdited = draft.secondSalePriceEdited === true;
+                    if (secondSalePriceEdited) {
+                        secondSalePriceValue = secondSalePriceInput === null
+                            ? null
+                            : valueToPrimary(secondSalePriceInput, draft.secondSaleCurrency);
+                        if (secondSalePriceInput !== null && secondSalePriceValue === null) {
+                            return { error: 'تعذر تحويل السعر الإضافي للمنتج رقم ' + (index + 1) + ' بالعملة المحددة.' };
+                        }
+                    } else {
+                        secondSalePriceValue = draft.originalSecondSalePricePrimary;
+                    }
+                } else {
+                    secondSalePriceValue = secondSalePrice({ salePrice: salePrice });
+                }
+                if (secondSalePriceValue !== null && !Number.isFinite(secondSalePriceValue)) {
+                    return { error: 'السعر الإضافي للمنتج رقم ' + (index + 1) + ' يتجاوز القيمة المسموح بها.' };
+                }
+            }
             if (!Number.isFinite(purchasePriceInput * quantity) || !Number.isFinite(purchasePrice * quantity)) return { error: 'إجمالي سعر الشراء للمنتج رقم ' + (index + 1) + ' أكبر من القيمة المسموح بها.' };
             purchaseCurrencyModes[purchaseCurrencyMode] = true;
             products.push({
@@ -3221,6 +3317,8 @@
                 purchasePrice: purchasePrice,
                 saleCurrencyMode: saleCurrencyMode,
                 salePrice: salePrice,
+                secondSalePrice: secondSalePriceValue,
+                secondSalePriceEdited: secondSalePriceEdited,
                 quantity: quantity
             });
         }
@@ -3706,7 +3804,7 @@
             if (bulkDraft) {
                 var fieldName = bulkField.dataset.bulkProductField;
                 bulkDraft[fieldName] = bulkField.value;
-                if (fieldName === 'purchasePrice' || fieldName === 'salePrice') bulkDraft[fieldName + 'Edited'] = true;
+                if (fieldName === 'purchasePrice' || fieldName === 'salePrice' || fieldName === 'secondSalePrice') bulkDraft[fieldName + 'Edited'] = true;
                 var row = bulkField.closest('.bulk-product-row');
                 var index = bulkProductDrafts.indexOf(bulkDraft);
                 if (row && index !== -1) updateBulkProductRowSummary(row, bulkDraft, index);
@@ -3969,6 +4067,7 @@
             var localImageFallback = false;
             var localImageStoredId = '';
             var localImageStageToken = '';
+            var localImageCleanupFailed = false;
             var productWriteCommitted = false;
             var reopenedForNextProduct = false;
             if (!item && !isCreate) return;
@@ -4145,19 +4244,21 @@
                     delete metadata.localMissing;
                     return metadata;
                 });
-                var productData = { name: name, note: note, location: location, categoryId: categoryId || null, categoryName: categoryName, images: persistedImages, purchasePrice: purchasePrice, salePrice: salePrice, quantity: quantity, updatedAt: Date.now() };
+                var quantityChanged = item && !isRestocking &&
+                    quantity !== number(modal.dataset.initialStock);
+                var productData = { name: name, note: note, location: location, categoryId: categoryId || null, categoryName: categoryName, images: persistedImages, purchasePrice: purchasePrice, salePrice: salePrice, updatedAt: Date.now() };
+                if (isCreate || isRestocking || quantityChanged) productData.quantity = quantity;
                 if (currency.secondSalePriceEnabled && currency.secondSalePriceMode === 'manual') productData.secondSalePrice = secondSalePriceValue;
-                if (!guestImageMode && item) {
-                    await retireLocalImageBlobs(auth.currentUser.uid, previousImages, images);
-                }
                 if (isCreate) {
                     productData.createdAt = Date.now();
+                    productData.stockRevision = 0;
                     var created = await userCollection('items').add(productData);
                     productWriteCommitted = true;
                     items.push(Object.assign({ id: created.id }, productData, { images: images }));
                 } else {
                     var itemRef = userCollection('items').doc(itemId);
                     if (isRestocking) {
+                        productData.stockRevision = databaseFieldValue.increment(1);
                         productData.quantity = await db.runTransaction(function (transaction) {
                             return transaction.get(itemRef).then(function (snapshot) {
                                 if (!snapshot.exists) throw new Error('المنتج لم يعد موجودًا.');
@@ -4170,11 +4271,37 @@
                                 return updatedQuantity;
                             });
                         });
+                    } else if (quantityChanged) {
+                        productData.stockRevision = databaseFieldValue.increment(1);
+                        await db.runTransaction(function (transaction) {
+                            return transaction.get(itemRef).then(function (snapshot) {
+                                if (!snapshot.exists) throw new Error('المنتج لم يعد موجودًا.');
+                                var currentItem = snapshot.data() || {};
+                                var currentRevision = number(currentItem.stockRevision) || 0;
+                                var expectedRevision = number(modal.dataset.initialStockRevision) || 0;
+                                var currentUpdatedAt = currentItem.updatedAt === null || currentItem.updatedAt === undefined
+                                    ? null
+                                    : number(currentItem.updatedAt);
+                                var expectedUpdatedAt = number(modal.dataset.initialStockUpdatedAt);
+                                if (currentRevision !== expectedRevision || currentUpdatedAt !== expectedUpdatedAt) {
+                                    throw new Error('تغير المخزون أثناء تعديل المنتج. أعد فتح المنتج ثم أدخل الكمية مجددًا.');
+                                }
+                                transaction.update(itemRef, productData);
+                            });
+                        });
                     } else {
                         await itemRef.update(productData);
                     }
                     productWriteCommitted = true;
                     Object.assign(item, productData, { images: images });
+                }
+                if (!guestImageMode && item) {
+                    try {
+                        await retireLocalImageBlobs(auth.currentUser.uid, previousImages, images);
+                    } catch (cleanupError) {
+                        console.error('Unable to retire replaced local product images:', cleanupError);
+                        localImageCleanupFailed = true;
+                    }
                 }
                 if (localImageStoredId) {
                     try {
@@ -4216,6 +4343,7 @@
                 renderProducts();
                 notify((isCreate ? 'تم إنشاء المنتج' : (isRestocking ? 'تم تحديث المنتج وإضافة الكمية المشتراة للمخزون' : 'تم تحديث بيانات المنتج')) +
                     (logSaved ? '' : '، لكن تعذر تسجيل العملية') + (localImageFallback ? ' — ' + localImageStorageNotice() : '') +
+                    (localImageCleanupFailed ? '، وتعذر تنظيف بعض الصور المحلية القديمة' : '') +
                     (reminderStorageFailed ? '، وتعذر تحديث تذكير اسم المنتج محليًا' : ''));
                 var savedImages = Array.isArray(savedItem.images) ? savedItem.images : [];
                 var savedPrimary = savedImages.find(function (image) { return image && image.isPrimary; }) || savedImages[0];
@@ -4436,14 +4564,17 @@
                 error.textContent = prepared.error;
                 return;
             }
-            var belowCostProducts = prepared.products.filter(function (product) { return product.salePrice < product.purchasePrice; });
+            var belowCostProducts = prepared.products.filter(function (product) {
+                return product.salePrice < product.purchasePrice ||
+                    (product.secondSalePrice !== null && product.secondSalePrice < product.purchasePrice);
+            });
             var belowCostSignature = JSON.stringify(belowCostProducts.map(function (product) {
-                return [product.name, product.purchasePrice, product.salePrice];
+                return [product.name, product.purchasePrice, product.salePrice, product.secondSalePrice];
             }));
             if (belowCostProducts.length && confirmedBelowCostSignature !== belowCostSignature) {
                 var warningMessage = belowCostProducts.length === 1
-                    ? 'يوجد منتج في الإضافة الجماعية سعر بيعه أقل من سعر الشراء. هل تريد إضافته على أي حال؟'
-                    : 'يوجد منتجات في الإضافة الجماعية أسعار بيعها أقل من أسعار الشراء. هل تريد إضافتها على أي حال؟';
+                    ? 'يوجد منتج في الإضافة الجماعية لديه سعر بيع أقل من سعر الشراء. هل تريد إضافته على أي حال؟'
+                    : 'يوجد منتجات في الإضافة الجماعية لديها أسعار بيع أقل من أسعار الشراء. هل تريد إضافتها على أي حال؟';
                 showPriceWarning(belowCostSignature, bulkProductForm, save, warningMessage);
                 return;
             }
@@ -4684,6 +4815,11 @@
         renderAdminSecondSalePriceField(modal, item);
         if (modal.dataset.purchaseCurrency === 'primary' && purchasePrice !== null) setCurrencyAmountInput(modal.querySelector('#adminPurchasePrice'), purchasePrice);
         modal.querySelector('#adminQuantity').value = number(item.quantity) || 0;
+        modal.dataset.initialStock = String(number(item.quantity) || 0);
+        modal.dataset.initialStockRevision = String(number(item.stockRevision) || 0);
+        modal.dataset.initialStockUpdatedAt = item.updatedAt === null || item.updatedAt === undefined
+            ? ''
+            : String(item.updatedAt);
         updateAdminProfitLabels(modal);
         modal.querySelector('#locationEditError').textContent = '';
         modal.querySelector('#editExistingProductButton').hidden = true;
@@ -4765,6 +4901,9 @@
         renderAdminSecondSalePriceField(modal, null);
         modal._purchasePriceEdited = false;
         modal.querySelector('#adminQuantity').value = '';
+        modal.dataset.initialStock = '';
+        modal.dataset.initialStockRevision = '';
+        modal.dataset.initialStockUpdatedAt = '';
         modal.querySelector('#locationEditError').textContent = '';
         updateAdminProfitLabels(modal);
         updateSingleProductNameConflict(modal);
@@ -5354,10 +5493,7 @@
                         cacheSalesInvoiceDetails(sale.saleId, sale);
                     }
                 });
-                sales = uniqueSales(cached.sales.filter(function (sale) {
-                    return sale && sale.source === SOURCE && sale.type !== 'invoice-counter' &&
-                        sale.type !== 'sale-counter' && sale.status !== 'cancelled';
-                }).map(saleHistorySummary))
+                sales = uniqueSales(cached.sales.filter(saleHistoryRecordIsVisible).map(saleHistorySummary))
                     .sort(function (left, right) { return timestampValue(right.timestamp) - timestampValue(left.timestamp); })
                     .slice(0, SALES_PAGE_SIZE);
             }
@@ -5400,7 +5536,7 @@
 
     function salesForCache() {
         return uniqueSales((Array.isArray(sales) ? sales : []).map(saleHistorySummary)
-            .filter(function (sale) { return sale && sale.source === SOURCE && sale.type !== 'invoice-counter' && sale.status !== 'cancelled'; }))
+            .filter(saleHistoryRecordIsVisible))
             .sort(function (left, right) { return timestampValue(right.timestamp) - timestampValue(left.timestamp); })
             .slice(0, SALES_PAGE_SIZE);
     }
@@ -5585,7 +5721,7 @@
             bulkProductTraderName: locationModal.dataset.mode === 'create' ? locationModal.querySelector('#bulkProductTrader').value : '',
             bulkExchangeRate: locationModal.dataset.mode === 'create' &&
                 (bulkProductDrafts.some(function (draft) {
-                    return draft.purchaseCurrency === 'secondary' || draft.saleCurrency === 'secondary';
+                    return draft.purchaseCurrency === 'secondary' || draft.saleCurrency === 'secondary' || draft.secondSaleCurrency === 'secondary';
                 }) || Boolean(locationModal._bulkProductAddDraft &&
                     (locationModal._bulkProductAddDraft.purchaseCurrency === 'secondary' || locationModal._bulkProductAddDraft.saleCurrency === 'secondary')))
                 ? currency.exchangeRate
@@ -5603,6 +5739,9 @@
                     salePrice: draft.salePrice,
                     saleCurrency: draft.saleCurrency,
                     salePriceEdited: Boolean(draft.salePriceEdited),
+                    secondSalePrice: draft.secondSalePrice,
+                    secondSaleCurrency: draft.secondSaleCurrency,
+                    secondSalePriceEdited: Boolean(draft.secondSalePriceEdited),
                     quantity: draft.quantity
                 };
             }) : [],
@@ -6775,7 +6914,7 @@
     }
 
     function saleCounterReference() {
-        return userCollection('sales').doc('_meta_sale_counter_' + SOURCE);
+        return userCollection('sales').doc('_meta_sale_counter_' + LEGACY_COUNTER_NAMESPACE);
     }
 
     function formatSerialNumber(prefix, value) {
@@ -6839,18 +6978,6 @@
         var cleaned = Object.assign({}, sale || {});
         ['seller', 'sellerName', 'sellerEmail', 'sellerUid', 'user', 'displayName'].forEach(function (key) { delete cleaned[key]; });
         return cleaned;
-    }
-
-    function legacySaleIdentityDeletion() {
-        var remove = databaseFieldValue.delete();
-        return {
-            seller: remove,
-            sellerName: remove,
-            sellerEmail: remove,
-            sellerUid: remove,
-            user: remove,
-            displayName: remove
-        };
     }
 
     function openNewSale(item, defaultPricePrimary, mode) {
@@ -7555,7 +7682,7 @@
     }
 
     function invoiceCounterReference() {
-        return userCollection('sales').doc('_meta_invoice_counter_' + SOURCE);
+        return userCollection('sales').doc('_meta_invoice_counter_' + LEGACY_COUNTER_NAMESPACE);
     }
 
     async function getInvoiceNumberCandidate() {
@@ -7582,7 +7709,6 @@
                 tx.set(counterRef, {
                     saleId: counterRef.id,
                     type: 'invoice-counter',
-                    source: SOURCE,
                     timestamp: 0,
                     invoiceCounter: invoiceNumber,
                     updatedAt: Date.now()
@@ -7856,8 +7982,8 @@
                         currentInvoice.companyProfileAtSale = currentDetails.companyProfileAtSale || currentInvoice.companyProfileAtSale || null;
                     }
                 }
-                if (isEdit && (!currentInvoice || currentInvoice.source !== SOURCE || currentInvoice.type !== 'invoice')) {
-                    throw new Error('سجل الفاتورة غير صالح أو لا يتبع هذا التطبيق.');
+                if (isEdit && (!currentInvoice || currentInvoice.type !== 'invoice')) {
+                    throw new Error('سجل الفاتورة غير صالح.');
                 }
                 if (isEdit && currentInvoice.status === 'cancelled') throw new Error('الفاتورة ملغاة ولا يمكن تعديلها.');
                 var previousLines = currentInvoice && Array.isArray(currentInvoice.invoiceItems) ? currentInvoice.invoiceItems : [];
@@ -7881,7 +8007,11 @@
                             throw new Error('المخزون غير كافٍ لتعديل كمية "' + (itemData.name || 'المنتج') + '".');
                         }
                         if (nextQuantity < 0) nextQuantity = 0;
-                        if (deltas[itemId]) tx.update(itemRefs[index], { quantity: nextQuantity, updatedAt: now });
+                        if (deltas[itemId]) tx.update(itemRefs[index], {
+                            quantity: nextQuantity,
+                            stockRevision: databaseFieldValue.increment(1),
+                            updatedAt: now
+                        });
                         if (deltas[itemId]) inventoryMovements.push({
                             itemId: itemId,
                             itemName: itemData.name || 'منتج',
@@ -8071,7 +8201,6 @@
             secondaryCurrencyEnabledAtSale: previousInvoice && !secondaryInputEdited
                 ? previousInvoice.secondaryCurrencyEnabledAtSale
                 : secondaryCurrencyEnabled(),
-            source: SOURCE
         }));
         button.disabled = true;
         button.dataset.saving = 'true';
@@ -8118,7 +8247,7 @@
     }
 
     function saleHistoryRecordIsVisible(sale) {
-        return Boolean(sale && sale.source === SOURCE && sale.type !== 'invoice-counter' &&
+        return Boolean(sale && sale.type !== 'invoice-counter' &&
             sale.type !== 'sale-counter' && sale.type !== 'operation-counter' && sale.status !== 'cancelled');
     }
 
@@ -8399,12 +8528,12 @@
         status.textContent = 'جارٍ مقارنة المستندات اليومية بسجلات البيع المحفوظة...';
         try {
             var results = await Promise.all([
-                userCollection('sales').where('source', '==', SOURCE).get(),
+                userCollection('sales').where('timestamp', '>', 0).get(),
                 userCollection('stats').where('ownerUid', '==', user.uid).get()
             ]);
             var saleDocs = results[0].docs.filter(function (doc) {
                 var sale = doc.data();
-                return sale && sale.source === SOURCE && helpers.isDailyProfitSaleRecord(sale) && timestampValue(sale.timestamp) > 0;
+                return sale && helpers.isDailyProfitSaleRecord(sale) && timestampValue(sale.timestamp) > 0;
             });
             var saleDataById = Object.create(null);
             saleDocs.forEach(function (doc) {
@@ -8571,7 +8700,6 @@
                 actor: currentAuditActor(),
                 before: beforeCheck,
                 after: afterCheck,
-                source: SOURCE
             });
             var repairStatus = !verificationCompleted
                 ? 'تم تنفيذ الإصلاح لكن تعذر التحقق من النتيجة.'
@@ -9077,7 +9205,11 @@
             var current = Number(before.quantity) || 0, next = current + Number(delta);
             if (next < 0) throw new Error('الكمية المتوفرة غير كافية');
             var updatedAt = Date.now();
-            tx.update(ref, { quantity: next, updatedAt: updatedAt });
+            tx.update(ref, {
+                quantity: next,
+                stockRevision: databaseFieldValue.increment(1),
+                updatedAt: updatedAt
+            });
             return { before: before, quantity: next, updatedAt: updatedAt };
         }); });
         var localItem = items.find(function (item) { return String(item.id) === String(itemId); });
@@ -9196,7 +9328,7 @@
                 var guestTrialSale = isGuestTrialUser();
                 var cost = helpers.finiteNumber(selectedItem.purchasePrice);
                 var secondaryEnabledAtSale = secondaryCurrencyEnabled();
-                var sale = { itemId: selectedItem.id, itemName: selectedItem.name, quantity: qty, unitPrice: unitPricePrimary, totalAmount: unitPricePrimary * qty, profit: cost === null ? null : (unitPricePrimary - cost) * qty, purchasePriceAtTime: cost, timestamp: Date.now(), saleCurrency: saleCurrencyMode, exchangeRateAtSale: secondaryEnabledAtSale ? currency.exchangeRate : null, secondaryCurrencyNameAtSale: secondaryEnabledAtSale ? secondaryCurrencyName() : null, secondaryCurrencyEnabledAtSale: secondaryEnabledAtSale, source: SOURCE, saleMode: activeSaleMode, salePriceNameAtSale: activeSaleMode === 'second' ? currency.secondSalePriceName : null, note: String($('saleNote').value || '').trim() };
+                var sale = { itemId: selectedItem.id, itemName: selectedItem.name, quantity: qty, unitPrice: unitPricePrimary, totalAmount: unitPricePrimary * qty, profit: cost === null ? null : (unitPricePrimary - cost) * qty, purchasePriceAtTime: cost, timestamp: Date.now(), saleCurrency: saleCurrencyMode, exchangeRateAtSale: secondaryEnabledAtSale ? currency.exchangeRate : null, secondaryCurrencyNameAtSale: secondaryEnabledAtSale ? secondaryCurrencyName() : null, secondaryCurrencyEnabledAtSale: secondaryEnabledAtSale, saleMode: activeSaleMode, salePriceNameAtSale: activeSaleMode === 'second' ? currency.secondSalePriceName : null, note: String($('saleNote').value || '').trim() };
                 sale.saleId = makeMobileSaleId();
                 var stockUpdate;
                 var inventoryMovements;
@@ -9237,8 +9369,7 @@
                     secondaryCurrencyEnabledAtSale: secondaryPriceEdited
                         ? secondaryCurrencyEnabled()
                         : editingSale.secondaryCurrencyEnabledAtSale,
-                    updatedAt: Date.now(),
-                    source: SOURCE
+                    updatedAt: Date.now()
                 }));
                 if (isGuestTrialUser()) {
                     if (diff !== 0) {
@@ -9323,7 +9454,7 @@
     }
 
     function operationCounterReference(prefix) {
-        return userCollection('sales').doc('_meta_operation_counter_' + SOURCE + '_' + prefix.toLowerCase());
+        return userCollection('sales').doc('_meta_operation_counter_' + LEGACY_COUNTER_NAMESPACE + '_' + prefix.toLowerCase());
     }
 
     function operationLogDocuments(event, logRef) {
@@ -9390,7 +9521,6 @@
                             saleId: counterRef.id,
                             type: 'operation-counter',
                             prefix: prefix,
-                            source: SOURCE,
                             timestamp: 0,
                             operationCounter: operationNumber,
                             updatedAt: Date.now()
@@ -9422,8 +9552,7 @@
             details: details,
             actor: currentAuditActor(),
             before: before === null || before === undefined ? null : auditSnapshot(before),
-            after: after === null || after === undefined ? null : auditSnapshot(after),
-            source: SOURCE
+            after: after === null || after === undefined ? null : auditSnapshot(after)
         });
     }
 
@@ -9495,8 +9624,7 @@
             actionType: 'created',
             entity: 'purchaseInvoice',
             details: operationSummary,
-            actor: currentAuditActor(),
-            source: SOURCE
+            actor: currentAuditActor()
         };
         var savedItems;
         try {
@@ -9522,6 +9650,7 @@
                                 purchasePrice: product.purchasePrice,
                                 salePrice: product.salePrice,
                                 quantity: product.quantity,
+                                stockRevision: 0,
                                 createdAt: timestamp,
                                 updatedAt: timestamp
                             };
@@ -9542,8 +9671,10 @@
                             purchasePrice: product.purchasePrice,
                             salePrice: product.salePrice,
                             quantity: newQuantity,
+                            stockRevision: databaseFieldValue.increment(1),
                             updatedAt: timestamp
                         };
+                        if (product.secondSalePriceEdited) updateData.secondSalePrice = product.secondSalePrice;
                         tx.update(itemRefs[index], updateData);
                         return Object.assign({}, currentItem, updateData, { id: itemRefs[index].id });
                     });
@@ -9551,7 +9682,6 @@
                         saleId: counterRef.id,
                         type: 'operation-counter',
                         prefix: 'ProductInvoice',
-                        source: SOURCE,
                         timestamp: 0,
                         operationCounter: nextCounter,
                         updatedAt: timestamp
@@ -9572,13 +9702,11 @@
                         currencyNameAtEntry: prepared.currencyNameAtEntry,
                         productCount: prepared.products.length,
                         totalQuantity: totalQuantity,
-                        source: SOURCE
                     }));
                     tx.set(invoiceDetailRef, sanitizeFirestoreData({
                         recordType: 'detail',
                         summaryId: invoiceRef.id,
-                        after: auditSnapshot(after),
-                        source: SOURCE
+                        after: auditSnapshot(after)
                     }));
                     return committedItems;
                 });
@@ -9635,8 +9763,7 @@
                     ? saleRecord.initialStockMovements
                     : [],
             before: beforeSnapshot,
-            after: afterSnapshot,
-            source: SOURCE
+            after: afterSnapshot
         });
     }
 
@@ -10035,7 +10162,7 @@
                         productCount: products.length,
                         totalQuantity: totalQuantity,
                         detailsAvailable: Boolean(invoiceData && Array.isArray(invoiceData.products)),
-                        source: legacySummary.source || SOURCE
+                        source: legacySummary.source
                     };
                     var totalLabel = invoiceSummary.totalPurchaseAmount === null
                         ? 'غير متاح'
@@ -10048,7 +10175,7 @@
                         recordType: 'detail',
                         summaryId: legacyDoc.id,
                         after: invoiceData,
-                        source: legacySummary.source || SOURCE
+                        source: legacySummary.source
                     }));
                     batch.set(activityCollection.doc(legacyDoc.id), {
                         entity: 'purchaseInvoice',
@@ -10064,7 +10191,7 @@
                         details: operationDetails,
                         eventNumber: legacySummary.eventNumber || '',
                         actor: legacySummary.actor || null,
-                        source: legacySummary.source || SOURCE
+                        source: legacySummary.source
                     }));
                 });
                 await batch.commit();
@@ -10403,8 +10530,8 @@
                         currentInvoice.invoiceNote = currentDetails.invoiceNote || currentInvoice.invoiceNote || '';
                         currentInvoice.companyProfileAtSale = currentDetails.companyProfileAtSale || currentInvoice.companyProfileAtSale || null;
                     }
-                    if (!currentInvoice || currentInvoice.source !== SOURCE || currentInvoice.type !== 'invoice') {
-                        throw new Error('سجل الفاتورة غير صالح أو لا يتبع هذا التطبيق.');
+                    if (!currentInvoice || currentInvoice.type !== 'invoice') {
+                        throw new Error('سجل الفاتورة غير صالح.');
                     }
                     if (currentInvoice.status === 'cancelled') throw new Error('تم إلغاء الفاتورة مسبقًا؛ أعد تحميل السجل.');
                     var invoiceLines = Array.isArray(currentInvoice.invoiceItems) ? currentInvoice.invoiceItems : [];
@@ -10422,7 +10549,11 @@
                             var itemData = itemSnapshot.data();
                             var stockBefore = number(itemData.quantity) || 0;
                             var nextQuantity = Number((stockBefore + deltas[itemId]).toFixed(6));
-                            tx.update(itemRefs[index], { quantity: nextQuantity, updatedAt: now });
+                            tx.update(itemRefs[index], {
+                                quantity: nextQuantity,
+                                stockRevision: databaseFieldValue.increment(1),
+                                updatedAt: now
+                            });
                             stockUpdates[itemId] = Object.assign({ id: itemId }, itemData, { quantity: nextQuantity });
                             var invoiceLine = invoiceLines.find(function (line) { return String(line.itemId) === String(itemId); });
                             inventoryMovements.push({
@@ -10466,7 +10597,7 @@
         var confirmMessage = sale && sale.type === 'invoice'
             ? 'إلغاء فاتورة مبيعات ' + formatInvoiceNumber(sale.invoiceNumber) + ' وإعادة منتجاتها إلى المخزون؟'
             : 'إلغاء عملية البيع؟';
-        if (!sale || sale.source !== SOURCE || !window.confirm(confirmMessage)) return;
+        if (!sale || !window.confirm(confirmMessage)) return;
         if (sale.type === 'invoice') return cancelInvoiceSale(sale);
         if (!sale.itemId) { notify('معرف المنتج غير موجود في سجل البيع'); return; }
         try {
@@ -10478,7 +10609,7 @@
                     if (!snapshots[0].exists) throw new Error('سجل البيع غير موجود؛ أعد تحميل السجل.');
                     if (!snapshots[1].exists) throw new Error('المنتج المرتبط بعملية البيع غير موجود.');
                     var currentSale = snapshots[0].data();
-                    if (!currentSale || currentSale.source !== SOURCE || currentSale.type === 'invoice') throw new Error('سجل البيع غير صالح.');
+                    if (!currentSale || currentSale.type === 'invoice') throw new Error('سجل البيع غير صالح.');
                     var itemData = snapshots[1].data();
                     if (currentSale.status === 'cancelled') return { alreadyCancelled: true, sale: currentSale, item: itemData };
                     var now = Date.now();
@@ -10486,7 +10617,11 @@
                     var stockAfter = stockBefore + (Number(currentSale.quantity) || 0);
                     var cancelledSale = stripLegacySaleIdentity(Object.assign({}, currentSale, { saleNumber: stableSaleNumber(currentSale), status: 'cancelled', cancelledAt: now, updatedAt: now }));
                     var updatedItem = Object.assign({}, itemData, { quantity: stockAfter, updatedAt: now });
-                    tx.update(itemRef, { quantity: updatedItem.quantity, updatedAt: now });
+                    tx.update(itemRef, {
+                        quantity: updatedItem.quantity,
+                        stockRevision: databaseFieldValue.increment(1),
+                        updatedAt: now
+                    });
                     tx.set(saleRef, sanitizeFirestoreData(cancelledSale));
                     tx.set(statsRef, { allTimeProfit: databaseFieldValue.increment(-(Number(currentSale.profit) || 0)), updatedAt: now }, { merge: true });
                     return {
@@ -11239,7 +11374,6 @@
                 });
                 transaction.set(counterRef, {
                     type: 'purchase-order-counter',
-                    source: SOURCE,
                     purchaseOrderCounter: nextCounter,
                     legacyOrderCount: storedLegacyCount,
                     updatedAt: Date.now()

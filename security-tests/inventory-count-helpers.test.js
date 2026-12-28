@@ -48,6 +48,61 @@ test('inventory scope excludes zero stock by default and supports zero-only and 
     assert.throws(() => helpers.filterProductsByStockScope([{ expectedQuantity: 'غير صالح' }], 'all'), /غير صالحة/);
 });
 
+test('category inventory includes only products assigned to the selected category', () => {
+    const products = [
+        { id: 'one', categoryId: 'category-a' },
+        { id: 'two', categoryId: 'category-b' },
+        { id: 'three', categoryId: null }
+    ];
+
+    assert.deepEqual(helpers.filterProductsByCategory(products, 'category-a'), [products[0]]);
+    assert.throws(() => helpers.filterProductsByCategory(products, ''), /اختيار فئة/);
+});
+
+test('alphabetical inventory can be limited to a product initial, grouping alef variants together', () => {
+    const products = [
+        { name: 'أحمر' },
+        { name: 'إطار' },
+        { name: 'بيت' },
+        { name: 'Blue' }
+    ];
+
+    const letters = helpers.getProductInitialLetters(products);
+    assert.deepEqual(letters.slice(0, 28), Array.from('ابتثجحخدذرزسشصضطظعغفقكلمنهوي'));
+    assert.ok(letters.includes('b'));
+    assert.deepEqual(
+        helpers.filterProductsByInitialLetter(products, 'ا').map(product => product.name),
+        ['أحمر', 'إطار']
+    );
+    assert.deepEqual(helpers.filterProductsByInitialLetter(products, '').map(product => product.name),
+        products.map(product => product.name));
+});
+
+test('location inventory can be limited to a registered place', () => {
+    const products = [
+        { name: 'A', inventoryLocationKey: 'rack:1' },
+        { name: 'B', inventoryLocationKey: 'rack:2' },
+        { name: 'C', inventoryLocationKey: 'legacy:warehouse' }
+    ];
+
+    assert.deepEqual(
+        helpers.filterProductsByLocation(products, 'rack:2').map(product => product.name),
+        ['B']
+    );
+    assert.deepEqual(helpers.filterProductsByLocation(products, '').map(product => product.name),
+        products.map(product => product.name));
+});
+
+test('stock version detects quantity, revision, and update-time changes before applying a count', () => {
+    const expected = { quantity: 8, stockRevision: 3, updatedAt: 100 };
+
+    assert.equal(helpers.stockVersionChanged(expected, expected), false);
+    assert.equal(helpers.stockVersionChanged(expected, { ...expected, quantity: 7 }), true);
+    assert.equal(helpers.stockVersionChanged(expected, { ...expected, stockRevision: 4 }), true);
+    assert.equal(helpers.stockVersionChanged(expected, { ...expected, updatedAt: 101 }), true);
+    assert.equal(helpers.stockVersionChanged({ quantity: 8 }, { quantity: 8 }), false);
+});
+
 test('rack sorting is numeric, alphabetical within each shelf, and puts missing shelves last', () => {
     const products = [
         { name: 'منتج ب', location: 10 },
