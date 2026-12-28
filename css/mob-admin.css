@@ -1081,6 +1081,11 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 .purchase-order-product-results {
     position: relative;
 }
+.dropdown-virtual-spacer {
+    width: 100%;
+    flex: 0 0 auto;
+    pointer-events: none;
+}
 .invoice-product-choices-empty { margin: 8px; color: var(--muted); font-size: .75rem; text-align: center; }
 .invoice-sale-lines { display: grid; gap: 9px; margin-top: 10px; }
 .invoice-line-card { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
