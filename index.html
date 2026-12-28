@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=bulk-confirmation-header-match-42">
+    <link rel="stylesheet" href="css/mob-admin.css?v=invoice-display-dropdown-1">
     <link rel="stylesheet" href="css/balance-verification.css?v=help-removal-1">
 </head>
 <body class="mob-admin-page">
@@ -319,18 +319,17 @@
                     <i class="fas fa-bars" aria-hidden="true"></i><span>القائمة</span>
                 </button>
                 <div class="toolbar-menu" id="toolbarMenu" hidden>
-                    <button class="toolbar-menu-item" id="refreshDataButton" type="button"><i class="fas fa-sync-alt" aria-hidden="true"></i> تحديث البيانات</button>
+                    <button class="toolbar-menu-item" id="refreshDataButton" type="button"><i class="fas fa-sync-alt" aria-hidden="true"></i><span>تحديث البيانات</span></button>
                     <button class="toolbar-menu-item" id="toggleProductPriceBlurButton" type="button" aria-pressed="false"><i class="fas fa-eye" aria-hidden="true"></i><span>إلغاء التمويه</span></button>
-                    <div class="toolbar-menu-divider" role="separator"></div>
-                    <button class="toolbar-menu-item" id="purchaseOrderButton" type="button"><i class="fas fa-clipboard-list" aria-hidden="true"></i> تجهيز فاتورة للشراء</button>
-                    <button class="toolbar-menu-item" id="categorySettingsButton" type="button"><i class="fas fa-tags" aria-hidden="true"></i> الفئات</button>
-                    <button class="toolbar-menu-item" id="secondSalePriceTab" type="button" aria-controls="secondSalePricePanel"><i class="fas fa-tags" aria-hidden="true"></i> سعر إضافي</button>
-                    <button class="toolbar-menu-item" id="inventoryCountButton" type="button"><i class="fas fa-clipboard-check" aria-hidden="true"></i> جرد المخزون</button>
-                    <button class="toolbar-menu-item" id="inventoryDashboardButton" type="button"><i class="fas fa-chart-line" aria-hidden="true"></i> ملخص المتجر</button>
-                    <button class="balance-verification-open toolbar-menu-item" id="openBalanceVerification" type="button"><i class="fas fa-calculator" aria-hidden="true"></i> مطابقة الصندوق</button>
-                    <button class="toolbar-menu-item" id="userProfileButton" type="button"><i class="fas fa-user" aria-hidden="true"></i> بيانات المستخدم</button>
-                    <button class="toolbar-menu-item" id="settingsButton" type="button"><i class="fas fa-cog" aria-hidden="true"></i> الإعدادات</button>
-                    <button class="toolbar-menu-item account-logout-menu-item" id="accountLogoutButton" type="button"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> تسجيل الخروج</button>
+                    <button class="toolbar-menu-item" id="purchaseOrderButton" type="button"><i class="fas fa-clipboard-list" aria-hidden="true"></i><span>تجهيز فاتورة للشراء</span></button>
+                    <button class="toolbar-menu-item" id="categorySettingsButton" type="button"><i class="fas fa-tags" aria-hidden="true"></i><span>الفئات</span></button>
+                    <button class="toolbar-menu-item" id="secondSalePriceTab" type="button" aria-controls="secondSalePricePanel"><i class="fas fa-tags" aria-hidden="true"></i><span>سعر إضافي</span></button>
+                    <button class="toolbar-menu-item" id="inventoryCountButton" type="button"><i class="fas fa-clipboard-check" aria-hidden="true"></i><span>جرد المخزون</span></button>
+                    <button class="toolbar-menu-item" id="inventoryDashboardButton" type="button"><i class="fas fa-chart-line" aria-hidden="true"></i><span>ملخص المتجر</span></button>
+                    <button class="balance-verification-open toolbar-menu-item" id="openBalanceVerification" type="button"><i class="fas fa-calculator" aria-hidden="true"></i><span>مطابقة الصندوق</span></button>
+                    <button class="toolbar-menu-item" id="userProfileButton" type="button"><i class="fas fa-user" aria-hidden="true"></i><span>بيانات المستخدم</span></button>
+                    <button class="toolbar-menu-item" id="settingsButton" type="button"><i class="fas fa-cog" aria-hidden="true"></i><span>الإعدادات</span></button>
+                    <button class="toolbar-menu-item account-logout-menu-item" id="accountLogoutButton" type="button"><i class="fas fa-right-from-bracket" aria-hidden="true"></i><span>تسجيل الخروج</span></button>
                     <p class="account-logout-menu-status" id="accountLogoutStatus" role="status" aria-live="polite" hidden></p>
                 </div>
             </div>
@@ -505,10 +504,13 @@
             <h2 id="invoiceSaleTitle">تجهيز فاتورة مبيعات</h2>
             <form id="invoiceSaleForm" novalidate>
                 <section class="invoice-sale-products" aria-label="منتجات الفاتورة">
-                    <div class="invoice-display-options" id="invoiceDisplayOptions" role="radiogroup" aria-label="طريقة عرض أسعار الفاتورة" hidden>
-                        <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="secondary"><span id="invoiceSecondaryOnlyLabel">العملة الثانوية فقط</span></label>
-                        <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="primary" checked><span>الدولار فقط</span></label>
-                        <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="both"><span>الاثنان معًا</span></label>
+                    <div class="invoice-display-options" id="invoiceDisplayOptions" role="group" aria-label="عملة عرض الأسعار في الفاتورة" hidden>
+                        <label for="invoiceDisplayCurrencySelect">عملة عرض الأسعار في الفاتورة</label>
+                        <select id="invoiceDisplayCurrencySelect" aria-label="عملة عرض الأسعار في الفاتورة">
+                            <option value="secondary">العملة الثانوية فقط</option>
+                            <option value="primary" selected>الدولار فقط</option>
+                            <option value="both">الاثنان معًا</option>
+                        </select>
                     </div>
                     <div class="invoice-sale-products-content">
                         <div class="invoice-product-picker">
@@ -1075,7 +1077,7 @@
     <script src="js/invoice-renderer.js?v=export-footer-bosranos-1"></script>
     <script src="js/purchase-order-helpers.js?v=purchase-order-currency-precision-3"></script>
     <script src="js/purchase-order-renderer.js?v=purchase-order-ux-5"></script>
-    <script src="js/mob-admin.js?v=bulk-confirmation-header-match-42"></script>
+    <script src="js/mob-admin.js?v=invoice-display-dropdown-1"></script>
     <script src="js/balance-verification.js?v=help-removal-1"></script>
 </body>
 </html>

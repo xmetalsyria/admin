@@ -7211,6 +7211,13 @@
         return formatCurrentPriceInline(value, true, invoiceDisplayCurrency);
     }
 
+    function formatInvoiceProductChoiceSelectedPrice(value, selected) {
+        var price = formatInvoiceProductChoicePrice(value);
+        return selected
+            ? '<span class="invoice-product-selected-price" dir="ltr"><bdi class="invoice-product-selected-check" aria-hidden="true">✓</bdi>' + price + '</span>'
+            : price;
+    }
+
     function updateInvoiceSalePriceToggle() {
         var toggle = $('invoiceSalePriceToggle');
         if (!toggle) return;
@@ -7265,11 +7272,15 @@
                 '<div class="invoice-product-choice-info"><strong class="invoice-product-choice-name">' + esc(item.name || 'منتج') +
                     '</strong><small class="invoice-product-purchase-price' + (purchasePrice === null ? ' invoice-product-price-unavailable' : '') + '">سعر الشراء: ' +
                     (purchasePrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(purchasePrice)) + '</small>' +
-                    '<small class="invoice-product-sale-price' + (number(item.salePrice) === null ? ' invoice-product-price-unavailable' : '') + '">سعر البيع الأساسي: ' +
-                    (number(item.salePrice) === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(number(item.salePrice))) + '</small>' +
+                    '<small class="invoice-product-sale-price' + (invoiceSalePriceMode === 'base' ? ' is-selected' : '') + (number(item.salePrice) === null ? ' invoice-product-price-unavailable' : '') + '">سعر البيع الأساسي: ' +
+                    (number(item.salePrice) === null
+                        ? 'غير متوفر لهذا المنتج'
+                        : formatInvoiceProductChoiceSelectedPrice(number(item.salePrice), invoiceSalePriceMode === 'base')) + '</small>' +
                     (currency.secondSalePriceEnabled
-                        ? '<small class="invoice-product-extra-sale-price' + (extraSalePrice === null ? ' invoice-product-price-unavailable' : '') + '">' + esc(extraSaleLabel) + ': ' +
-                            (extraSalePrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(extraSalePrice)) + '</small>'
+                        ? '<small class="invoice-product-extra-sale-price' + (invoiceSalePriceMode === 'second' ? ' is-selected' : '') + (extraSalePrice === null ? ' invoice-product-price-unavailable' : '') + '">' + esc(extraSaleLabel) + ': ' +
+                            (extraSalePrice === null
+                                ? 'غير متوفر لهذا المنتج'
+                                : formatInvoiceProductChoiceSelectedPrice(extraSalePrice, invoiceSalePriceMode === 'second')) + '</small>'
                         : '') +
                     '<small>الكمية الحالية: ' + money(available) + '</small><small>الكمية بعد البيع: ' + money(remaining) + '</small></div>' +
                 '<div class="invoice-product-choice-actions">' +
@@ -7626,13 +7637,11 @@
         var options = $('invoiceDisplayOptions');
         if (!options) return;
         if (!enabled) invoiceDisplayCurrency = 'primary';
-        $('invoiceSecondaryOnlyLabel').textContent = secondaryCurrencyName() + ' فقط';
+        var select = $('invoiceDisplayCurrencySelect');
+        var secondaryOption = select && select.querySelector('option[value="secondary"]');
+        if (secondaryOption) secondaryOption.textContent = secondaryCurrencyName() + ' فقط';
         options.hidden = !enabled;
-        options.querySelectorAll('input[name="invoiceDisplayCurrency"]').forEach(function (input) {
-            var selected = input.value === invoiceDisplayCurrency;
-            input.checked = selected;
-            input.parentElement.classList.toggle('selected', selected);
-        });
+        if (select) select.value = invoiceDisplayCurrency;
     }
 
     function setInvoiceError(message) {
@@ -13826,6 +13835,7 @@
     function setToolbarMenuOpen(open) {
         toolbarMenu.hidden = !open;
         toolbarMenuButton.setAttribute('aria-expanded', String(open));
+        toolbarMenu.closest('.bottom-navigation').classList.toggle('is-menu-open', open);
     }
     setToolbarMenuOpen(false);
     toolbarMenuButton.addEventListener('click', function () {
@@ -15129,17 +15139,14 @@
             renderInvoicePreview();
         });
     });
-    document.querySelectorAll('#invoiceDisplayOptions input[name="invoiceDisplayCurrency"]').forEach(function (input) {
-        input.addEventListener('change', function () {
-            if (!input.checked) return;
-            var nextDisplayCurrency = normalizeInvoiceDisplayCurrency(input.value);
-            var nextEntryCurrency = invoiceEntryCurrencyForDisplay(nextDisplayCurrency);
-            setInvoiceCurrencyMode(nextEntryCurrency);
-            invoiceDisplayCurrency = nextDisplayCurrency;
-            updateInvoiceDiscountUi();
-            renderInvoiceProductChoices();
-            renderInvoiceLines();
-        });
+    $('invoiceDisplayCurrencySelect').addEventListener('change', function () {
+        var nextDisplayCurrency = normalizeInvoiceDisplayCurrency(this.value);
+        var nextEntryCurrency = invoiceEntryCurrencyForDisplay(nextDisplayCurrency);
+        setInvoiceCurrencyMode(nextEntryCurrency);
+        invoiceDisplayCurrency = nextDisplayCurrency;
+        updateInvoiceDiscountUi();
+        renderInvoiceProductChoices();
+        renderInvoiceLines();
     });
     document.querySelectorAll('[data-close-modal]').forEach(function (button) {
         button.addEventListener('click', function () {
