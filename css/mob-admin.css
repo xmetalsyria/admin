@@ -377,7 +377,8 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 .location-edit-content { top: 50% !important; bottom: auto; height: min(calc(100dvh - 48px), 760px); max-height: calc(100dvh - 48px); transform: translateY(-50%); }
 .location-edit-content:not(.is-bulk-entry) { display: flex; flex-direction: column; overflow: hidden; }
 .location-edit-content.is-bulk-entry { display: flex; flex-direction: column; overflow: hidden; }
-.location-edit-content.is-bulk-entry, .location-edit-content.is-single-create { border-color: var(--blue); box-shadow: 0 10px 28px rgba(15,23,42,.2), 0 0 0 3px rgba(36,117,210,.16); }
+.location-edit-content.is-bulk-entry { border-color: var(--line); box-shadow: 0 10px 28px rgba(15,23,42,.2); }
+.location-edit-content.is-single-create { border-color: var(--line); box-shadow: 0 10px 28px rgba(15,23,42,.2); }
 .location-edit-content.is-bulk-entry > h2, .location-edit-content.is-bulk-entry > .location-edit-entry-modes, .location-edit-content.is-single-create > h2, .location-edit-content.is-single-create > .location-edit-entry-modes { flex: 0 0 auto; }
 .location-edit-content:not(.is-bulk-entry) > #locationEditForm { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-top: 0; }
 .location-edit-content:not(.is-bulk-entry) > #locationEditForm > .location-edit-form-scroll-content { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; scrollbar-gutter: stable; }
@@ -469,9 +470,6 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 .bulk-product-field-heading.is-registered-quantity { flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; }
 .bulk-product-quantity-label-group { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 4px; min-width: 0; }
 .bulk-product-fields .bulk-product-quantity-label { display: inline; flex: 0 1 auto; min-width: 0; margin: 0; color: var(--text); font-size: .72rem; font-weight: 700; line-height: inherit; }
-.bulk-product-quantity-help { display: inline-grid; flex: 0 0 17px; place-items: center; width: 17px; height: 17px; padding: 0; border: 1px solid rgba(36,117,210,.45); border-radius: 50%; background: var(--blue-bg); color: var(--blue); font: inherit; font-size: .59rem; font-weight: 900; line-height: 1; }
-.bulk-product-quantity-help:hover { border-color: var(--blue); background: var(--surface); }
-.bulk-product-quantity-help:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .bulk-product-available-stock { justify-self: start; height: 13px; color: var(--muted); font-size: .59rem; font-weight: 700; line-height: 13px; white-space: nowrap; }
 .bulk-product-currency { display: inline-flex; flex: 0 0 auto; align-items: center; padding: 2px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--blue-bg); color: var(--blue); font-size: .63rem; font-weight: 800; line-height: 1.4; white-space: nowrap; }
 .bulk-product-fields input { width: 100%; min-width: 0; min-height: 46px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: .78rem; transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease; }
@@ -713,9 +711,8 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 .admin-quantity-label-group { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; }
 .admin-edit-fields .admin-quantity-label-group > label { min-width: 0; margin: 0; font-size: .76rem; }
 .admin-current-stock { display: block; flex: 0 0 auto; color: var(--muted); font-size: .66rem; font-weight: 700; white-space: nowrap; }
-.admin-current-stock[hidden], .admin-quantity-help[hidden] { display: none; }
-.admin-quantity-help { display: inline-grid; flex: 0 0 19px; place-items: center; width: 19px; height: 19px; min-height: 19px; padding: 0; border: 1px solid rgba(36,117,210,.45); border-radius: 50%; background: var(--blue-bg); color: var(--blue); font-size: .65rem; font-weight: 900; line-height: 1; }
-.admin-quantity-help:focus-visible, .existing-product-edit-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.admin-current-stock[hidden] { display: none; }
+.existing-product-edit-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .location-edit-feedback { display: flex; align-items: center; gap: 8px; margin-top: 9px; direction: rtl; }
 .location-edit-feedback .form-error { flex: 1 1 auto; min-width: 0; margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .existing-product-edit-button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-height: 36px; margin: 0; padding: 0 12px; border: 1px solid rgba(36,117,210,.45); border-radius: 9px; background: var(--blue-bg); color: var(--blue); font: inherit; font-size: .76rem; font-weight: 800; white-space: nowrap; }
@@ -2641,139 +2638,6 @@ body input[type="number"]::-webkit-outer-spin-button {
     .bulk-product-add-dialog .modal-dialog-header { margin-right: -12px; margin-left: -12px; padding-right: 12px; padding-left: 12px; }
 }
 
-.location-edit-help-button {
-    display: inline-grid;
-    flex: 0 0 25px;
-    place-items: center;
-    width: 25px;
-    height: 25px;
-    min-height: 25px;
-    padding: 0;
-    border: 1px solid color-mix(in srgb, var(--blue) 42%, var(--line));
-    border-radius: 50%;
-    background: var(--blue-bg);
-    color: var(--blue);
-    font: inherit;
-    font-size: .78rem;
-    font-weight: 900;
-    line-height: 1;
-}
-.location-edit-help-button[hidden] { display: none; }
-.location-edit-help-button:hover { border-color: var(--blue); background: var(--surface); }
-.location-edit-help-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-.modal-help-button {
-    display: inline-grid;
-    flex: 0 0 25px;
-    place-items: center;
-    width: 25px;
-    height: 25px;
-    min-height: 25px;
-    padding: 0;
-    border: 1px solid color-mix(in srgb, var(--blue) 42%, var(--line));
-    border-radius: 50%;
-    background: var(--blue-bg);
-    color: var(--blue);
-    font: inherit;
-    font-size: .78rem;
-    font-weight: 900;
-    line-height: 1;
-}
-.modal-help-button[hidden] { display: none; }
-.modal-help-button:hover { border-color: var(--blue); background: var(--surface); }
-.modal-help-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-.modal-help-dialog.standardized-modal-window {
-    position: fixed;
-    inset: 0;
-    width: min(calc(100vw - 24px), 560px) !important;
-    max-width: min(calc(100vw - 24px), 560px) !important;
-    height: fit-content !important;
-    min-height: 0;
-    max-height: min(calc(100dvh - 24px), 560px) !important;
-    margin: auto;
-    padding: 0 18px 18px;
-    border-color: color-mix(in srgb, var(--blue) 26%, var(--line));
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 20px 55px rgba(0, 0, 0, .24);
-    overflow: auto;
-}
-.modal-help-dialog::backdrop { background: rgba(15, 23, 42, .62); backdrop-filter: blur(2px); }
-.modal-help-dialog .modal-dialog-header { margin-right: -18px; margin-left: -18px; padding-right: 18px; padding-left: 18px; }
-.modal-help-dialog > p,
-.modal-help-dialog li { color: var(--muted); font-size: .78rem; line-height: 1.75; }
-.modal-help-dialog > p { margin: 0 0 9px; }
-.modal-help-dialog ol { margin: 0; padding-right: 21px; }
-.modal-help-dialog li { padding-right: 2px; margin-bottom: 5px; }
-.modal-help-dialog li::marker { color: var(--blue); font-weight: 800; }
-@media (max-width: 640px) {
-    .modal-help-dialog.standardized-modal-window {
-        width: calc(100vw - 20px) !important;
-        max-width: calc(100vw - 20px) !important;
-        max-height: calc(100dvh - 20px) !important;
-        padding: 0 12px max(12px, env(safe-area-inset-bottom));
-        border-radius: 20px;
-    }
-    .modal-help-dialog .modal-dialog-header { margin-right: -12px; margin-left: -12px; padding-right: 12px; padding-left: 12px; }
-}
-.location-edit-help-dialog.standardized-modal-window {
-    position: fixed;
-    inset: 0;
-    width: min(calc(100vw - 24px), 880px) !important;
-    max-width: min(calc(100vw - 24px), 880px) !important;
-    height: fit-content !important;
-    min-height: 0;
-    max-height: min(calc(100dvh - 24px), 720px) !important;
-    margin: auto;
-    padding: 0 18px 18px;
-    border-color: color-mix(in srgb, var(--blue) 26%, var(--line));
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 20px 55px rgba(0, 0, 0, .24);
-    overflow: auto;
-}
-.location-edit-help-dialog::backdrop { background: rgba(15, 23, 42, .62); backdrop-filter: blur(2px); }
-.location-edit-help-dialog .modal-dialog-header { margin-right: -18px; margin-left: -18px; padding-right: 18px; padding-left: 18px; }
-.location-edit-help-content[hidden] { display: none; }
-.location-edit-help-content > p,
-.location-edit-help-dialog li { color: var(--muted); font-size: .78rem; line-height: 1.75; }
-.location-edit-help-content > p { margin: 0 0 9px; }
-.location-edit-help-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr); align-items: start; gap: 12px 20px; }
-.location-edit-help-dialog h3 { margin: 12px 0 5px; font-size: .9rem; }
-.location-edit-help-steps h3 { margin: 4px 0 7px; font-size: .9rem; }
-.location-edit-help-dialog ol { margin: 0; padding-right: 21px; }
-.location-edit-help-dialog li { padding-right: 2px; margin-bottom: 5px; }
-.location-edit-help-dialog li strong { color: var(--text); }
-.location-edit-help-notes { display: grid; gap: 9px; }
-.location-edit-help-warning {
-    margin: 0;
-    padding: 11px 12px;
-    border: 1px solid color-mix(in srgb, var(--danger) 38%, var(--line));
-    border-right: 4px solid var(--danger);
-    border-radius: 11px;
-    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
-    color: var(--danger);
-    font-size: .8rem;
-    line-height: 1.7;
-}
-.location-edit-help-warning p { margin: 5px 0 0; color: var(--text); font-size: .73rem; }
-.location-edit-help-example { padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--blue) 24%, var(--line)); border-radius: 11px; background: var(--blue-bg); font-size: .77rem; line-height: 1.7; }
-.location-edit-help-example strong { color: var(--blue); }
-.location-edit-help-example p { margin: 3px 0 0; color: var(--text); }
-.location-edit-help-content > .location-edit-help-outro { margin: 10px 0 0; }
-@media (max-width: 640px) {
-    .location-edit-help-dialog.standardized-modal-window {
-        width: calc(100vw - 20px) !important;
-        max-width: calc(100vw - 20px) !important;
-        max-height: calc(100dvh - 20px) !important;
-        padding: 0 12px max(12px, env(safe-area-inset-bottom));
-        border-radius: 20px;
-    }
-    .location-edit-help-dialog .modal-dialog-header { margin-right: -12px; margin-left: -12px; padding-right: 12px; padding-left: 12px; }
-    .location-edit-help-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .location-edit-help-steps h3 { margin-top: 2px; }
-    .location-edit-help-content > .location-edit-help-outro { margin-top: 8px; }
-}
-
 .bulk-product-sticky-actions {
     position: sticky;
     top: 0;
@@ -3284,9 +3148,7 @@ body input[type="number"]::-webkit-outer-spin-button {
     margin: 13px -18px -18px;
 }
 .standardized-modal-window.bulk-product-add-dialog,
-.standardized-modal-window.purchase-order-unregistered-modal,
-.standardized-modal-window.modal-help-dialog,
-.standardized-modal-window.location-edit-help-dialog {
+.standardized-modal-window.purchase-order-unregistered-modal {
     padding: 0 20px 20px;
 }
 .account-modal > .modal-save-footer {
@@ -3311,9 +3173,7 @@ body input[type="number"]::-webkit-outer-spin-button {
         padding-left: 18px;
     }
     .standardized-modal-window.bulk-product-add-dialog,
-    .standardized-modal-window.purchase-order-unregistered-modal,
-    .standardized-modal-window.modal-help-dialog,
-    .standardized-modal-window.location-edit-help-dialog {
+    .standardized-modal-window.purchase-order-unregistered-modal {
         padding: 0 8px max(14px, env(safe-area-inset-bottom));
     }
 }

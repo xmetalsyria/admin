@@ -1427,7 +1427,6 @@
             panel.hidden = panel.id !== panelId;
         });
         var isSecondSalePrice = panelId === 'secondSalePricePanel';
-        $('secondSalePriceHelpToggle').hidden = !isSecondSalePrice;
         $('currencySettingsSectionHeading').innerHTML = isSecondSalePrice
             ? '<i class="fas fa-tags" aria-hidden="true"></i> إعدادات السعر الإضافي'
             : '<i class="fas fa-coins" aria-hidden="true"></i> إعدادات العملة';
@@ -2408,7 +2407,6 @@
         modal.querySelector('#adminQuantityLabel').textContent = 'الكمية المشتراة الجديدة';
         modal.querySelector('#adminQuantityStock').textContent = 'المخزون الحالي: ' + money(number(item.quantity) || 0);
         modal.querySelector('#adminQuantityStock').hidden = false;
-        modal.querySelector('#adminQuantityHelp').hidden = false;
         modal.querySelector('#adminQuantity').value = '';
         modal.querySelector('.location-edit-save').textContent = 'حفظ التعديل';
         modal.querySelector('#locationEditEyebrow').textContent = 'تعديل منتج مسجل وإضافة كمية';
@@ -2421,7 +2419,6 @@
         modal.querySelector('.admin-edit-fields').classList.remove('is-restocking-product');
         modal.querySelector('#adminQuantityLabel').textContent = 'الكمية';
         modal.querySelector('#adminQuantityStock').hidden = true;
-        modal.querySelector('#adminQuantityHelp').hidden = true;
         var editButton = modal.querySelector('#editExistingProductButton');
         editButton.hidden = true;
         editButton.dataset.itemId = '';
@@ -2865,7 +2862,7 @@
             var registeredItem = draft.isRegistered
                 ? items.find(function (item) { return item && String(item.id) === String(draft.itemId); })
                 : null;
-            var registeredQuantityField = '<div class="bulk-product-quantity-field"><div class="bulk-product-field-heading is-registered-quantity"><span class="bulk-product-quantity-label-group"><label class="bulk-product-quantity-label" for="' + esc(quantityId) + '">الكمية المشتراة الجديدة</label><button type="button" class="bulk-product-quantity-help" data-bulk-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة">؟</button></span></div>' + quantityInput + '<small class="bulk-product-available-stock">المخزون الحالي: ' + esc(money(number(registeredItem && registeredItem.quantity) || 0)) + '</small></div>';
+            var registeredQuantityField = '<div class="bulk-product-quantity-field"><div class="bulk-product-field-heading is-registered-quantity"><span class="bulk-product-quantity-label-group"><label class="bulk-product-quantity-label" for="' + esc(quantityId) + '">الكمية المشتراة الجديدة</label></span></div>' + quantityInput + '<small class="bulk-product-available-stock">المخزون الحالي: ' + esc(money(number(registeredItem && registeredItem.quantity) || 0)) + '</small></div>';
             var unregisteredQuantityField = '<label for="' + esc(quantityId) + '"><span class="bulk-product-field-heading">الكمية</span>' + quantityInput + '</label>';
             var quantityField = currency.secondSalePriceEnabled
                 ? '<div class="bulk-product-quantity-price-row">' + bulkProductSecondSalePriceFieldMarkup(draft) +
@@ -3298,16 +3295,6 @@
         content.classList.toggle('is-bulk-entry', bulkMode);
         content.classList.toggle('is-single-create', modal.dataset.mode === 'create' && !bulkMode);
         modal.querySelector('#locationEditTitle').textContent = bulkMode ? 'إضافة منتجات كفاتورة' : modal.dataset.mode === 'create' ? 'إضافة منتج فردي' : 'تعديل المنتج';
-        var helpButton = modal.querySelector('#locationEditHelpButton');
-        var helpDialog = modal._locationEditHelpDialog;
-        var showBulkHelp = modal.dataset.mode === 'create' && bulkMode;
-        helpButton.hidden = modal.dataset.mode !== 'create';
-        helpButton.setAttribute('aria-label', showBulkHelp ? 'شرح إضافة المنتجات كفاتورة' : 'شرح إضافة منتج فردي');
-        if (helpDialog) {
-            helpDialog.querySelector('#locationEditHelpTitle').textContent = showBulkHelp ? 'ما وظيفة إضافة المشتريات كفاتورة؟' : 'ما وظيفة إضافة منتج فردي؟';
-            helpDialog.querySelector('.location-edit-help-single').hidden = showBulkHelp;
-            helpDialog.querySelector('.location-edit-help-bulk').hidden = !showBulkHelp;
-        }
         modal.querySelectorAll('[data-product-entry-mode]').forEach(function (button) {
             button.setAttribute('aria-pressed', String(button.dataset.productEntryMode === modal.dataset.productEntryMode));
         });
@@ -3438,7 +3425,7 @@
             '<div class="location-edit-backdrop" data-close-location-edit="true"></div>' +
             '<section class="location-edit-content" role="dialog" aria-modal="true" aria-labelledby="locationEditTitle">' +
             '<button type="button" class="location-edit-close" aria-label="إغلاق">×</button>' +
-            '<p class="eyebrow" id="locationEditEyebrow">تعديل بيانات المنتج</p><h2 id="locationEditTitle">تعديل المنتج</h2><button type="button" class="location-edit-help-button" id="locationEditHelpButton" data-modal-title-action aria-label="شرح نافذة إضافة المشتريات" aria-haspopup="dialog" aria-controls="locationEditHelpDialog" aria-expanded="false" hidden>؟</button>' +
+            '<p class="eyebrow" id="locationEditEyebrow">تعديل بيانات المنتج</p><h2 id="locationEditTitle">تعديل المنتج</h2>' +
             '<div class="location-edit-entry-modes" id="locationEditEntryModes" role="group" aria-label="طريقة إضافة المنتجات" hidden><button type="button" data-product-entry-mode="single" aria-pressed="true">إضافة منتج</button><button type="button" data-product-entry-mode="bulk" aria-pressed="false">إضافة منتجات كفاتورة</button></div>' +
             '<p class="location-edit-product" id="locationEditProduct"></p><form id="locationEditForm"><div class="location-edit-form-scroll-content">' +
             '<label for="adminProductName">اسم المنتج</label><input id="adminProductName" type="text" maxlength="200" autocomplete="off" required>' +
@@ -3446,7 +3433,7 @@
             '<div><label for="adminPurchasePrice">سعر الشراء <span id="adminPurchaseCurrencyLabel">$</span></label><div class="admin-currency-input"><input id="adminPurchasePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="purchase" data-modal-save-change aria-label="تبديل عملة سعر الشراء">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="purchase" aria-live="polite" hidden></small></div>' +
             '<div><label for="adminSalePrice">سعر البيع <span id="adminSaleCurrencyLabel"></span></label><div class="admin-currency-input"><input id="adminSalePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="sale" data-modal-save-change aria-label="تبديل عملة سعر البيع">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="sale" aria-live="polite" hidden></small></div>' +
             '<div class="admin-second-sale-price-field" hidden></div>' +
-            '<div class="admin-quantity-field"><div class="admin-quantity-heading"><span class="admin-quantity-label-group"><label for="adminQuantity" id="adminQuantityLabel">الكمية</label><button type="button" class="admin-quantity-help" id="adminQuantityHelp" data-admin-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة" hidden>؟</button></span><small id="adminQuantityStock" class="admin-current-stock" hidden></small></div><input id="adminQuantity" type="number" min="0" step="any" required></div>' +
+            '<div class="admin-quantity-field"><div class="admin-quantity-heading"><span class="admin-quantity-label-group"><label for="adminQuantity" id="adminQuantityLabel">الكمية</label></span><small id="adminQuantityStock" class="admin-current-stock" hidden></small></div><input id="adminQuantity" type="number" min="0" step="any" required></div>' +
             '</div><div class="admin-product-more-section"><div id="adminProductMoreFields" class="admin-product-more-fields" role="group" aria-label="تفاصيل إضافية للمنتج" tabindex="-1" hidden><div class="admin-location-fields"><div><label for="locationEditInput">رقم الرف</label><input id="locationEditInput" type="number" min="1" step="1" inputmode="numeric" autocomplete="off" placeholder="مثال: 6"><small class="admin-location-legacy-notice" id="locationEditLegacyNotice" hidden></small></div><div class="admin-product-note-field"><label for="adminProductNote">ملاحظة</label><input id="adminProductNote" type="text" maxlength="40" autocomplete="off" placeholder="ملاحظة اختيارية للمنتج"></div>' +
             '<div class="admin-image-field"><div class="admin-image-label-row"><span class="admin-image-label">صورة المنتج</span><input id="imageUrlEditInput" type="hidden"><input class="admin-image-camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input class="admin-image-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>' +
             '<div class="admin-image-url-row"></div><small class="admin-image-upload-status" role="status" aria-live="polite"></small><div class="admin-image-preview-row" hidden><button type="button" class="admin-image-rotate-button" data-modal-save-change aria-label="تدوير الصورة 90 درجة لليمين" title="تدوير الصورة 90 درجة لليمين"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><div class="admin-image-preview"><img alt="معاينة صورة المنتج"><span></span></div><button type="button" class="admin-image-clear-button" data-modal-save-change aria-label="إزالة الصورة" title="إزالة الصورة"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div></div><button type="button" id="adminProductMoreToggle" class="admin-product-more-toggle" aria-expanded="false" aria-controls="adminProductMoreFields"><span>المزيد</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5"></path></svg></button></div>' +
@@ -3480,60 +3467,6 @@
             '<button type="button" id="bulkProductCancel">إلغاء</button><button type="submit" id="bulkProductSave">إضافة المنتجات</button></div>' +
             '</form></section>';
         standardizeModalDialog(modal.querySelector('[role="dialog"]'));
-        var helpDialog = document.createElement('dialog');
-        helpDialog.id = 'locationEditHelpDialog';
-        helpDialog.className = 'location-edit-help-dialog';
-        helpDialog.setAttribute('aria-labelledby', 'locationEditHelpTitle');
-        helpDialog.innerHTML =
-            '<button type="button" class="close-button" aria-label="إغلاق الشرح">×</button>' +
-            '<h2 id="locationEditHelpTitle">ما وظيفة إضافة منتج فردي؟</h2>' +
-            '<div class="location-edit-help-content location-edit-help-single">' +
-            '<p>تتيح لك هذه النافذة إضافة منتج واحد جديد إلى متجرك وتسجيل بياناته في المخزون.</p>' +
-            '<div class="location-edit-help-layout"><section class="location-edit-help-steps"><h3>طريقة الاستخدام</h3>' +
-            '<ol>' +
-            '<li><strong>اسم المنتج:</strong> أدخل اسمًا واضحًا ليسهل العثور عليه في قائمة المنتجات والفواتير.</li>' +
-            '<li><strong>الأسعار:</strong> أدخل سعر الشراء وسعر البيع، وأضف سعر بيع إضافيًا عند الحاجة.</li>' +
-            '<li><strong>الكمية الابتدائية:</strong> أدخل عدد القطع الموجودة لديك عند تسجيل المنتج لأول مرة.</li>' +
-            '<li><strong>بيانات اختيارية:</strong> يمكنك تحديد الموقع والفئة وإضافة صورة للمنتج.</li>' +
-            '</ol></section><div class="location-edit-help-notes">' +
-            '<aside class="location-edit-help-warning" role="note">' +
-            '<strong>أضف هنا منتجًا غير مسجل في المخزون، وسجّل الكمية الجديدة التي اشتريتها.</strong>' +
-            '<p>لإضافة كمية إلى منتج موجود، اضغط اسمه في قائمة المنتجات لتعديل كميته أو أسعاره. وإذا اشتريت عدة منتجات، فاستخدم قسم «إضافة منتجات كفاتورة».</p>' +
-            '</aside>' +
-            '<div class="location-edit-help-example"><strong>مثال:</strong><p>إذا كنت تضيف منتجًا جديدًا واشتريت منه 10 قطع، فأدخل 10. أما إذا كان المنتج مسجلًا لديك واشتريت 5 قطع إضافية، فإما أن تعدّل الكمية الإجمالية من نافذة تعديل المنتج، أو تضيفها كفاتورة وتدخل 5 فقط.</p></div>' +
-            '</div></div>' +
-            '<p class="location-edit-help-outro">اضغط «إضافة» لحفظ المنتج وإضافته إلى قائمة مخزونك.</p>' +
-            '</div>' +
-            '<div class="location-edit-help-content location-edit-help-bulk" hidden>' +
-            '<p>تتيح لك هذه النافذة تسجيل المنتجات التي اشتريتها لمتجرك وإضافتها إلى المخزون بسهولة.</p>' +
-            '<div class="location-edit-help-layout"><section class="location-edit-help-steps"><h3>طريقة الاستخدام</h3>' +
-            '<ol>' +
-            '<li><strong>إضافة منتجات جديدة:</strong> أضف المنتجات غير المسجلة، مع اسم المنتج وسعر الشراء وسعر البيع والكمية المشتراة.</li>' +
-            '<li><strong>إضافة منتجات مسجلة مسبقًا:</strong> اختر منتجًا موجودًا، ثم أدخل الكمية الجديدة التي اشتريتها، ويمكنك تعديل سعر الشراء وسعر البيع.</li>' +
-            '<li><strong>تحديث المخزون تلقائيًا:</strong> بعد الحفظ، تُضاف الكمية المشتراة إلى الكمية الموجودة في المخزون.</li>' +
-            '</ol></section><div class="location-edit-help-notes">' +
-            '<aside class="location-edit-help-warning" role="note">' +
-            '<strong>أدخل الكمية التي اشتريتها الآن فقط، وسيقوم النظام بإضافتها إلى مخزونك الحالي تلقائيًا.</strong>' +
-            '<p>لا تدخل إجمالي الكمية الموجودة لديك في المخزون.</p>' +
-            '</aside>' +
-            '<div class="location-edit-help-example"><strong>مثال:</strong><p>إذا كان لديك 10 قطع واشتريت 5 قطع إضافية، فأدخل الكمية <bdi dir="auto">5</bdi> فقط. سيصبح إجمالي المخزون 15 قطعة بعد الحفظ.</p></div>' +
-            '</div></div>' +
-            '<p class="location-edit-help-outro">بهذه الطريقة تبقى كميات المخزون وأسعار المنتجات محدثة ودقيقة.</p>' +
-            '</div>';
-        document.body.appendChild(helpDialog);
-        modal._locationEditHelpDialog = helpDialog;
-        standardizeModalDialog(helpDialog);
-        helpDialog.querySelector('.close-button').addEventListener('click', function () { helpDialog.close(); });
-        helpDialog.addEventListener('click', function (event) {
-            if (event.target === helpDialog) helpDialog.close();
-        });
-        helpDialog.addEventListener('close', function () {
-            modal.querySelector('#locationEditHelpButton').setAttribute('aria-expanded', 'false');
-        });
-        modal.querySelector('#locationEditHelpButton').addEventListener('click', function () {
-            helpDialog.showModal();
-            this.setAttribute('aria-expanded', 'true');
-        });
         var categoryField = document.createElement('div');
         categoryField.className = 'admin-category-field';
         categoryField.innerHTML = '<label for="adminProductCategoryId">الفئة</label><select id="adminProductCategoryId"></select>';
@@ -3878,12 +3811,6 @@
                 toggleBulkProductCurrency(modal, currencyToggle.dataset.bulkProductId, currencyToggle.dataset.bulkCurrencyToggle);
                 return;
             }
-            var quantityHelpButton = event.target.closest('[data-bulk-quantity-help]');
-            if (quantityHelpButton) {
-                event.preventDefault();
-                notify('أدخل الكمية التي اشتريتها الآن فقط؛ ستُضاف إلى المخزون الحالي تلقائيًا.');
-                return;
-            }
             var useExistingButton = event.target.closest('[data-use-registered-product]');
             if (useExistingButton) {
                 var draft = bulkProductDrafts.find(function (entry) { return entry.id === useExistingButton.dataset.useRegisteredProduct; });
@@ -4162,12 +4089,6 @@
             }
             openLocationEdit(item);
             setLocationProductRestockMode(modal, item);
-        });
-        modal.addEventListener('click', function (event) {
-            var helpButton = event.target.closest('[data-admin-quantity-help]');
-            if (!helpButton || !modal.contains(helpButton)) return;
-            event.preventDefault();
-            notify('أدخل الكمية التي اشتريتها الآن فقط؛ ستُضاف إلى المخزون الحالي تلقائيًا.');
         });
         locationEditForm.addEventListener('submit', async function (event) {
             event.preventDefault();
@@ -13710,13 +13631,6 @@
         if (button) toggleOperationLogDetails(button);
     });
     $('invoiceSaleButton').addEventListener('click', function () { openInvoiceSale(null); });
-    $('invoiceSaleHelpToggle').addEventListener('click', function () {
-        $('invoiceSaleHelpDialog').showModal();
-        this.setAttribute('aria-expanded', 'true');
-    });
-    $('invoiceSaleHelpDialog').addEventListener('close', function () {
-        $('invoiceSaleHelpToggle').setAttribute('aria-expanded', 'false');
-    });
     $('inventoryCountButton').addEventListener('click', function () {
         var user = auth && auth.currentUser ? auth.currentUser : null;
         if (!user || !user.uid) {
@@ -13742,13 +13656,6 @@
     });
     $('inventoryDashboardButton').addEventListener('click', openInventoryDashboard);
     $('purchaseOrderButton').addEventListener('click', openPurchaseOrder);
-    $('purchaseOrderHelpToggle').addEventListener('click', function () {
-        $('purchaseOrderHelpDialog').showModal();
-        this.setAttribute('aria-expanded', 'true');
-    });
-    $('purchaseOrderHelpDialog').addEventListener('close', function () {
-        $('purchaseOrderHelpToggle').setAttribute('aria-expanded', 'false');
-    });
     $('purchaseOrderComposeTab').addEventListener('click', function () { setPurchaseOrderTab('compose'); });
     $('purchaseOrderHistoryTab').addEventListener('click', function () { setPurchaseOrderTab('history'); });
     document.querySelector('.purchase-order-tabs').addEventListener('keydown', function (event) {
@@ -14812,20 +14719,6 @@
             activateCurrencyPanel('secondSalePricePanel');
             openModal('currencySettingsModal');
         });
-    });
-    $('secondSalePriceHelpToggle').addEventListener('click', function () {
-        $('secondSalePriceHelpDialog').showModal();
-        this.setAttribute('aria-expanded', 'true');
-    });
-    $('secondSalePriceHelpDialog').addEventListener('close', function () {
-        $('secondSalePriceHelpToggle').setAttribute('aria-expanded', 'false');
-    });
-    $('companyProfileHelpToggle').addEventListener('click', function () {
-        $('companyProfileHelpDialog').showModal();
-        this.setAttribute('aria-expanded', 'true');
-    });
-    $('companyProfileHelpDialog').addEventListener('close', function () {
-        $('companyProfileHelpToggle').setAttribute('aria-expanded', 'false');
     });
     $('accountButton').addEventListener('click', async function () {
         var user = auth && auth.currentUser;

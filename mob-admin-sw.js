@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v659';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v661';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -22,9 +22,9 @@ const APP_SHELL = [
     './manifest.json',
     ...EXTERNAL_APP_SHELL,
     './css/mob-admin.css?v=bulk-confirmation-header-match-11',
-    './css/mob-admin.css?v=bulk-confirmation-header-match-36',
+    './css/mob-admin.css?v=bulk-confirmation-header-match-40',
     './css/inventory-count.css?v=inventory-count-fast-feedback-2',
-    './css/balance-verification.css?v=cash-reconciliation-help-6',
+    './css/balance-verification.css?v=help-removal-1',
     './js/mob-admin-helpers.js?v=rack-number-normalization-1',
     './js/inventory-count-helpers.js?v=inventory-count-filters-2',
     './js/user-backup-helpers.js?v=backup-initial-reminder-1',
@@ -33,9 +33,9 @@ const APP_SHELL = [
     './js/purchase-order-helpers.js?v=purchase-order-currency-precision-3',
     './js/purchase-order-renderer.js?v=purchase-order-ux-5',
     './js/mob-admin.js?v=bulk-confirmation-header-match-11',
-    './js/mob-admin.js?v=bulk-confirmation-header-match-36',
+    './js/mob-admin.js?v=bulk-confirmation-header-match-40',
     './js/inventory-count.js?v=inventory-count-fast-feedback-4',
-    './js/balance-verification.js?v=no-auto-keyboard-1',
+    './js/balance-verification.js?v=help-removal-1',
     './js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1',
     './js/guest-local-store.js?v=guest-inventory-sessions-1',
     './js/local-image-lifecycle.js?v=local-image-lifecycle-1',

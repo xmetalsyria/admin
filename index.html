@@ -43,8 +43,8 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=bulk-confirmation-header-match-36">
-    <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-6">
+    <link rel="stylesheet" href="css/mob-admin.css?v=bulk-confirmation-header-match-40">
+    <link rel="stylesheet" href="css/balance-verification.css?v=help-removal-1">
 </head>
 <body class="mob-admin-page">
     <div class="splash-screen" id="splashScreen" aria-label="جاري تشغيل التطبيق">
@@ -351,7 +351,6 @@
         <section class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
             <button class="close-button" data-close-modal="accountModal" type="button" aria-label="إغلاق">×</button>
             <h2 id="accountTitle">بيانات الشركة / المتجر</h2>
-            <button class="modal-help-button" id="companyProfileHelpToggle" type="button" data-modal-title-action aria-label="شرح بيانات الشركة والمتجر" aria-haspopup="dialog" aria-controls="companyProfileHelpDialog" aria-expanded="false">؟</button>
             <div class="account-content-area" id="accountContentArea">
                 <form id="companyProfileForm">
                     <div class="settings-tabs company-tabs" id="companyTabs" role="tablist" aria-label="تبويبات بيانات الشركة">
@@ -415,17 +414,6 @@
             </div>
         </section>
     </div>
-
-    <dialog class="modal-help-dialog" id="companyProfileHelpDialog" aria-labelledby="companyProfileHelpTitle">
-        <h2 id="companyProfileHelpTitle">ما فائدة بيانات الشركة / المتجر؟</h2>
-        <p>استخدم هذا القسم لإضافة معلومات نشاطك التجاري، مثل اسم الشركة أو المتجر، ونوع النشاط، والعنوان والتفاصيل، وأرقام الهواتف ووسائل التواصل.</p>
-        <ol>
-            <li>في تبويب «معلومات»، أدخل بيانات النشاط التي تريد إظهارها.</li>
-            <li>في تبويب «هواتف»، يمكنك إضافة حتى 3 أرقام تواصل، وفي تبويب «وسائل التواصل الاجتماعي» يمكنك إضافة روابط تصل إلى 4 منصات.</li>
-            <li>احفظ البيانات لتظهر معلومات النشاط وأرقام التواصل وروابط التواصل في ترويسة الفواتير التي تصدّرها.</li>
-        </ol>
-        <p>أدخل فقط المعلومات التي تريد مشاركتها مع زبائنك عبر الفواتير.</p>
-    </dialog>
 
     <div class="modal-backdrop" id="userProfileModal" hidden>
         <section class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="userProfileTitle">
@@ -515,7 +503,6 @@
         <section class="modal invoice-sale-modal" role="dialog" aria-modal="true" aria-labelledby="invoiceSaleTitle">
             <button class="close-button" data-close-modal="invoiceSaleModal" type="button" aria-label="إغلاق">×</button>
             <h2 id="invoiceSaleTitle">تجهيز فاتورة مبيعات</h2>
-            <button class="modal-help-button" id="invoiceSaleHelpToggle" type="button" data-modal-title-action aria-label="شرح تجهيز فاتورة المبيعات" aria-haspopup="dialog" aria-controls="invoiceSaleHelpDialog" aria-expanded="false">؟</button>
             <form id="invoiceSaleForm" novalidate>
                 <section class="invoice-sale-products" aria-label="منتجات الفاتورة">
                     <div class="invoice-display-options" id="invoiceDisplayOptions" role="radiogroup" aria-label="طريقة عرض أسعار الفاتورة" hidden>
@@ -549,17 +536,6 @@
             </form>
         </section>
     </div>
-
-    <dialog class="modal-help-dialog" id="invoiceSaleHelpDialog" aria-labelledby="invoiceSaleHelpTitle">
-        <h2 id="invoiceSaleHelpTitle">كيف تعمل فاتورة المبيعات؟</h2>
-        <p>استخدم هذا القسم لتسجيل بيع منتجات لزبون وإعداد فاتورة مفصلة باسمه، مع رقم وتاريخ للفاتورة.</p>
-        <ol>
-            <li>استخدم أيقونة تبديل السعر بجانب البحث لاختيار السعر الأساسي أو الإضافي، ثم أضف المنتجات وحدد الكميات. لا يمكن تجاوز الكمية المتوفرة في المخزون.</li>
-            <li>تابع لإدخال اسم الزبون، وهو مطلوب، وأضف بياناته الاختيارية أو خصمًا وملاحظة عند الحاجة.</li>
-            <li>عاين الفاتورة وتحقق من المنتجات والإجمالي، ثم احفظها أو صدّرها كصورة.</li>
-        </ol>
-        <p>عند حفظ الفاتورة تُسجّل عملية البيع وتُخصم الكميات المباعة من المخزون.</p>
-    </dialog>
 
     <div class="modal-backdrop" id="invoiceDetailsModal" hidden>
         <section class="modal invoice-details-modal" role="dialog" aria-modal="true" aria-labelledby="invoiceDetailsTitle">
@@ -720,9 +696,7 @@
             <button class="balance-verification-close" id="closeBalanceVerification" type="button" aria-label="إغلاق">×</button>
             <div class="balance-verification-heading">
                 <h2 id="balanceVerificationTitle">مطابقة الصندوق</h2>
-                <button class="balance-verification-help-toggle" id="balanceVerificationHelpToggle" type="button" aria-label="شرح مطابقة الصندوق" aria-expanded="false" aria-controls="balanceVerificationHelp">؟</button>
             </div>
-            <p class="balance-verification-help" id="balanceVerificationHelp" role="note" hidden>تساعدك على معرفة إن كان النقد في الدرج يطابق الرصيد المتوقع. أدخل القيم يدويًا: رصيد البداية + المبيعات + السدادات − الديون − السحوبات. ثم قارن الناتج بالمبلغ الموجود فعليًا؛ وتُحفظ نتيجة المطابقة في السجل عند الضغط على «حفظ التحقق».</p>
             <form id="balanceVerificationForm" novalidate>
                 <div class="balance-verification-fields">
                     <label>رصيد الدرج قبل بدء البيع<span class="balance-verification-input-wrap"><input type="text" inputmode="decimal" data-balance-field="openingBalance" autocomplete="off"><button class="search-clear-button balance-verification-clear-button" type="button" data-clear-balance-field="openingBalance" aria-label="مسح قيمة رصيد الدرج قبل بدء البيع">×</button></span></label>
@@ -857,7 +831,6 @@
         <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="currencySettingsModalTitle">
             <button class="close-button" data-close-modal="currencySettingsModal" type="button" aria-label="إغلاق">×</button>
             <h2 id="currencySettingsModalTitle">العملة</h2>
-            <button class="modal-help-button" id="secondSalePriceHelpToggle" type="button" data-modal-title-action aria-label="شرح السعر الإضافي" aria-haspopup="dialog" aria-controls="secondSalePriceHelpDialog" aria-expanded="false" hidden>؟</button>
             <section class="settings-section currency-settings" id="currencySettingsPanel">
                 <h3 id="currencySettingsSectionHeading"><i class="fas fa-coins" aria-hidden="true"></i> إعدادات العملة</h3>
                 <p class="input-hint" id="currencySettingsHint">تُحفظ الأسعار داخليًا بالدولار، ويجري تحويلها عند اختيار العملة الثانوية.</p>
@@ -949,15 +922,6 @@
         </section>
     </div>
 
-    <dialog class="modal-help-dialog" id="secondSalePriceHelpDialog" aria-labelledby="secondSalePriceHelpTitle">
-        <h2 id="secondSalePriceHelpTitle">كيف يعمل سعر البيع الإضافي؟</h2>
-        <p>اكتب اسمًا واضحًا للسعر الإضافي، مثل «جملة» أو «مفرق». يظهر الاسم والسعر لكل منتج عند البيع الفردي، ويظهر خيار السعر الإضافي ضمن أسعار كل منتج في فاتورة البيع، لتختار السعر المناسب.</p>
-        <ol>
-            <li><strong>زيادة أو خصم تلقائي:</strong> اختر الزيادة أو الخصم وأدخل النسبة؛ تُحسب من سعر البيع الأساسي لكل منتج.</li>
-            <li><strong>إدخال يدوي لكل منتج:</strong> اختر هذا الأسلوب، ثم أدخل السعر البديل في بيانات كل منتج.</li>
-        </ol>
-    </dialog>
-
     <dialog class="currency-unsaved-dialog" id="currencyUnsavedChangesDialog" aria-labelledby="currencyUnsavedChangesTitle" aria-describedby="currencyUnsavedChangesMessage">
         <h2 id="currencyUnsavedChangesTitle">تغييرات غير محفوظة</h2>
         <p id="currencyUnsavedChangesMessage">لديك تعديلات غير محفوظة. هل تريد حفظها قبل المتابعة؟</p>
@@ -986,7 +950,6 @@
         <section class="modal purchase-order-modal" role="dialog" aria-modal="true" aria-labelledby="purchaseOrderTitle">
             <button class="close-button" data-close-modal="purchaseOrderModal" type="button" aria-label="إغلاق">×</button>
             <h2 id="purchaseOrderTitle">طلب شراء</h2>
-            <button class="modal-help-button" id="purchaseOrderHelpToggle" type="button" data-modal-title-action aria-label="شرح طلب الشراء" aria-haspopup="dialog" aria-controls="purchaseOrderHelpDialog" aria-expanded="false">؟</button>
             <div class="purchase-order-tabs" role="tablist" aria-label="أقسام طلبات الشراء">
                 <button class="purchase-order-tab active" id="purchaseOrderComposeTab" type="button" role="tab" aria-selected="true" aria-controls="purchaseOrderComposePanel">طلب جديد</button>
                 <button class="purchase-order-tab" id="purchaseOrderHistoryTab" type="button" role="tab" aria-selected="false" aria-controls="purchaseOrderHistoryPanel" tabindex="-1">سجل الطلبات</button>
@@ -1051,17 +1014,6 @@
         </section>
     </div>
 
-    <dialog class="modal-help-dialog" id="purchaseOrderHelpDialog" aria-labelledby="purchaseOrderHelpTitle">
-        <h2 id="purchaseOrderHelpTitle">ما وظيفة طلب الشراء؟</h2>
-        <p>جهّز قائمة بالمنتجات التي ترغب بشرائها من المورد؛ هذه النافذة لا تسجل مشتريات تمت. يعرض التطبيق تقديرًا لإجمالي تكلفة الطلب اعتمادًا على أسعار الشراء المسجلة للمنتجات المسجلة، والأسعار التي تدخلها للمنتجات غير المسجلة.</p>
-        <ol>
-            <li>اختر المنتجات المسجلة؛ كل ضغطة تزيد الكمية بقطعة. بدّل زر الترتيب للفرز حسب الكمية من الأقل إلى الأكثر لتجد المنتجات المنتهية بسهولة، أو رتّبها أبجديًا.</li>
-            <li>لإضافة منتج غير مسجل، أدخل اسمه وكميته وسعر الشراء للوحدة؛ سيُضاف إلى الطلب فقط دون تسجيله في المخزون.</li>
-            <li>راجع الكميات والتكلفة التقديرية، وأضف اسم المورد أو ملاحظة عند الحاجة، ثم احفظ الطلب.</li>
-            <li>من «سجل الطلبات» يمكنك فتح الطلب وتصديره كصورة عالية الدقة.</li>
-        </ol>
-    </dialog>
-
     <div class="modal-backdrop purchase-order-unregistered-backdrop" id="purchaseOrderUnregisteredModal" hidden>
         <section class="modal purchase-order-unregistered-modal" role="dialog" aria-modal="true" aria-labelledby="purchaseOrderUnregisteredTitle">
             <button class="close-button" data-close-modal="purchaseOrderUnregisteredModal" type="button" aria-label="إغلاق">×</button>
@@ -1123,7 +1075,7 @@
     <script src="js/invoice-renderer.js?v=export-footer-bosranos-1"></script>
     <script src="js/purchase-order-helpers.js?v=purchase-order-currency-precision-3"></script>
     <script src="js/purchase-order-renderer.js?v=purchase-order-ux-5"></script>
-    <script src="js/mob-admin.js?v=bulk-confirmation-header-match-36"></script>
-    <script src="js/balance-verification.js?v=no-auto-keyboard-1"></script>
+    <script src="js/mob-admin.js?v=bulk-confirmation-header-match-40"></script>
+    <script src="js/balance-verification.js?v=help-removal-1"></script>
 </body>
 </html>

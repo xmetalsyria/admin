@@ -36,8 +36,6 @@
     var historyList = document.getElementById('balanceVerificationHistoryList');
     var historySection = document.querySelector('.balance-verification-history');
     var moreButton = document.getElementById('loadMoreBalanceVerifications');
-    var helpToggle = document.getElementById('balanceVerificationHelpToggle');
-    var helpText = document.getElementById('balanceVerificationHelp');
     var detailPanel = document.getElementById('balanceVerificationDetail');
     var detailContent = document.getElementById('balanceVerificationDetailContent');
     var lastDocument = null;
@@ -728,22 +726,11 @@
 
     document.getElementById('openBalanceVerification').addEventListener('click', function () { setModalOpen(true); });
     document.getElementById('closeBalanceVerification').addEventListener('click', function () { setModalOpen(false); });
-    helpToggle.addEventListener('click', function () {
-        var expanded = helpToggle.getAttribute('aria-expanded') !== 'true';
-        helpToggle.setAttribute('aria-expanded', String(expanded));
-        helpText.hidden = !expanded;
-    });
     modal.addEventListener('click', function (event) {
         if (event.target === modal) setModalOpen(false);
     });
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape' || modal.hidden) return;
-        if (!helpText.hidden) {
-            helpText.hidden = true;
-            helpToggle.setAttribute('aria-expanded', 'false');
-            helpToggle.focus();
-            return;
-        }
         if (!detailPanel.hidden) detailBack();
         else setModalOpen(false);
     });
