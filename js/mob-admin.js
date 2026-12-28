@@ -7235,8 +7235,10 @@
 
     function showDropdownScrollControls(container) {
         if (!container) return;
-        var controls = container.querySelector('.dropdown-list-scroll-controls');
+        var controls = container._dropdownScrollControls ||
+            container.querySelector('.dropdown-list-scroll-controls');
         if (!controls) return;
+        positionDropdownScrollControls(container, controls);
         controls.classList.add('show');
         clearTimeout(container._dropdownScrollControlsTimer);
         container._dropdownScrollControlsTimer = setTimeout(function () {
@@ -7244,26 +7246,50 @@
         }, 2000);
     }
 
+    function positionDropdownScrollControls(container, controls) {
+        if (!container || !controls) return;
+        var rect = container.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        controls.style.left = rect.left + 'px';
+        controls.style.top = rect.top + 'px';
+        controls.style.width = rect.width + 'px';
+        controls.style.height = rect.height + 'px';
+        controls.style.right = 'auto';
+        controls.style.bottom = 'auto';
+    }
+
     function hideDropdownScrollControls(container) {
         if (!container) return;
         clearTimeout(container._dropdownScrollControlsTimer);
         container._dropdownScrollControlsTimer = null;
-        var controls = container.querySelector('.dropdown-list-scroll-controls');
+        var controls = container._dropdownScrollControls ||
+            container.querySelector('.dropdown-list-scroll-controls');
         if (controls) controls.classList.remove('show');
     }
+
+    document.addEventListener('scroll', function (event) {
+        document.querySelectorAll('.dropdown-list-scroll-controls').forEach(function (controls) {
+            positionDropdownScrollControls(controls._dropdownContainer, controls);
+        });
+    }, true);
 
     function setupDropdownProgressiveList(container, itemsForList, renderRow, batchSize) {
         if (!container) return;
         batchSize = Number(batchSize) || 12;
         var state = container._dropdownProgressiveState;
-        var top = container.querySelector('.dropdown-list-scroll-controls');
+        var top = container._dropdownScrollControls ||
+            Array.from(document.querySelectorAll('.dropdown-list-scroll-controls')).find(function (controls) {
+                return controls._dropdownContainer === container;
+            });
         if (!top) {
             top = document.createElement('div');
             top.className = 'dropdown-list-scroll-controls';
             top.innerHTML = '<button type="button" data-dropdown-scroll-up aria-label="الصعود إلى أعلى القائمة">↑</button>' +
                 '<button type="button" data-dropdown-scroll-down aria-label="النزول إلى أسفل القائمة">↓</button>';
-            container.appendChild(top);
+            document.body.appendChild(top);
         }
+        top._dropdownContainer = container;
+        container._dropdownScrollControls = top;
         var upButton = top.querySelector('[data-dropdown-scroll-up]');
         var downButton = top.querySelector('[data-dropdown-scroll-down]');
         upButton.onclick = function () {
@@ -7291,7 +7317,6 @@
         state.renderRow = renderRow;
         container.scrollTop = 0;
         container.innerHTML = '';
-        container.appendChild(top);
         appendDropdownProgressiveBatch(container, Object.assign({}, state, { batchSize: batchSize }), true);
         state.visibleCount = container.querySelectorAll('[data-dropdown-progressive-row]').length;
         updateDropdownScrollButtons(container);
@@ -7319,14 +7344,19 @@
 
     function setupDropdownScrollControlsOnly(container) {
         if (!container) return;
-        var controls = container.querySelector('.dropdown-list-scroll-controls');
+        var controls = container._dropdownScrollControls ||
+            Array.from(document.querySelectorAll('.dropdown-list-scroll-controls')).find(function (entry) {
+                return entry._dropdownContainer === container;
+            });
         if (!controls) {
             controls = document.createElement('div');
             controls.className = 'dropdown-list-scroll-controls';
             controls.innerHTML = '<button type="button" data-dropdown-scroll-up aria-label="الصعود إلى أعلى القائمة">↑</button>' +
                 '<button type="button" data-dropdown-scroll-down aria-label="النزول إلى أسفل القائمة">↓</button>';
-            container.appendChild(controls);
+            document.body.appendChild(controls);
         }
+        controls._dropdownContainer = container;
+        container._dropdownScrollControls = controls;
         var up = controls.querySelector('[data-dropdown-scroll-up]');
         var down = controls.querySelector('[data-dropdown-scroll-down]');
         up.onclick = function () {
@@ -7347,6 +7377,9 @@
 
     function updateDropdownScrollButtons(container) {
         if (!container) return;
+        var controls = container._dropdownScrollControls ||
+            container.querySelector('.dropdown-list-scroll-controls');
+        positionDropdownScrollControls(container, controls);
         var up = container.querySelector('[data-dropdown-scroll-up]');
         var down = container.querySelector('[data-dropdown-scroll-down]');
         if (up) up.disabled = container.scrollTop <= 2;
@@ -15176,6 +15209,9 @@
         scheduleProductVirtualRender();
         schedulePurchaseOrderProductVirtualRender();
         updateCustomScrollbar();
+        document.querySelectorAll('.dropdown-list-scroll-controls').forEach(function (controls) {
+            positionDropdownScrollControls(controls._dropdownContainer, controls);
+        });
     });
     setupCustomScrollbar();
     setupModalScrollNavigation();
