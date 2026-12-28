@@ -2268,11 +2268,15 @@
             purchaseCurrency: defaultCurrencyMode('purchase'),
             salePrice: '',
             saleCurrency: defaultCurrencyMode('sale'),
+            secondSalePrice: '',
+            secondSaleCurrency: defaultCurrencyMode('sale'),
             quantity: '',
             purchasePriceEdited: false,
             salePriceEdited: false,
+            secondSalePriceEdited: false,
             originalPurchasePricePrimary: null,
-            originalSalePricePrimary: null
+            originalSalePricePrimary: null,
+            originalSecondSalePricePrimary: null
         };
     }
 
@@ -2453,7 +2457,7 @@
 
     function bulkProductDraftIsEmpty(draft) {
         return !draft.isRegistered && !String(draft.name || '').trim() &&
-            ['note', 'purchasePrice', 'salePrice', 'quantity'].every(function (field) {
+            ['note', 'purchasePrice', 'salePrice', 'secondSalePrice', 'quantity'].every(function (field) {
                 return !String(draft[field] === null || draft[field] === undefined ? '' : draft[field]).trim();
             });
     }
@@ -2804,11 +2808,11 @@
                 ? items.find(function (item) { return item && String(item.id) === String(draft.itemId); })
                 : null;
             var registeredQuantityField = '<div class="bulk-product-quantity-field"><div class="bulk-product-field-heading is-registered-quantity"><span class="bulk-product-quantity-label-group"><label class="bulk-product-quantity-label" for="' + esc(quantityId) + '">الكمية المشتراة الجديدة</label><button type="button" class="bulk-product-quantity-help" data-bulk-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة">؟</button></span><small class="bulk-product-available-stock">المخزون الحالي: ' + esc(money(number(registeredItem && registeredItem.quantity) || 0)) + '</small></div>' + quantityInput + '</div>';
-            var quantityField = draft.isRegistered
-                ? currency.secondSalePriceEnabled
-                    ? '<div class="bulk-product-quantity-price-row">' + bulkProductSecondSalePriceFieldMarkup(draft) + registeredQuantityField + '</div>'
-                    : registeredQuantityField
-                : '<label for="' + esc(quantityId) + '"><span class="bulk-product-field-heading">الكمية</span>' + quantityInput + '</label>';
+            var unregisteredQuantityField = '<label for="' + esc(quantityId) + '"><span class="bulk-product-field-heading">الكمية</span>' + quantityInput + '</label>';
+            var quantityField = currency.secondSalePriceEnabled
+                ? '<div class="bulk-product-quantity-price-row">' + bulkProductSecondSalePriceFieldMarkup(draft) +
+                    (draft.isRegistered ? registeredQuantityField : unregisteredQuantityField) + '</div>'
+                : draft.isRegistered ? registeredQuantityField : unregisteredQuantityField;
             var noteField = draft.isRegistered ? '' :
                 '<label class="bulk-product-note-field" for="bulkProductNote-' + productId + '"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductNote-' + productId + '" type="text" maxlength="40" autocomplete="off" enterkeyhint="next" data-bulk-product-field="note" data-bulk-product-id="' + productId + '" value="' + esc(draft.note || '') + '" placeholder="ملاحظة اختيارية للمنتج"></label>';
             return '<article class="bulk-product-row' + (expanded ? ' is-expanded' : '') + (hasBelowCost ? ' has-below-cost' : '') + (conflict ? ' has-product-conflict' : '') + (draft.isRegistered ? ' is-registered' : '') + '" data-bulk-product-row="' + productId + '" aria-labelledby="bulkProductTitle-' + productId + '">' +
@@ -2886,6 +2890,8 @@
         updateBulkProductProfitLabel(dialog, draft);
         updateBulkProductCurrencyPreview(dialog, draft, 'purchasePrice');
         updateBulkProductCurrencyPreview(dialog, draft, 'salePrice');
+        updateBulkProductCurrencyPreview(dialog, draft, 'secondSalePrice');
+        updateBulkProductSecondSalePreview(dialog, draft);
     }
 
     function renderBulkProductAddDialog(modal) {
@@ -2895,6 +2901,12 @@
         dialog.querySelector('#bulkProductAddName').value = draft.name;
         dialog.querySelector('#bulkProductPurchase-pending').value = currencyAmountInputValue(draft.purchasePrice, draft.purchaseCurrency);
         dialog.querySelector('#bulkProductSale-pending').value = currencyAmountInputValue(draft.salePrice, draft.saleCurrency);
+        var secondSaleInput = dialog.querySelector('#bulkProductSecondSale-pending');
+        if (secondSaleInput) {
+            secondSaleInput.value = currencyAmountInputValue(draft.secondSalePrice, draft.secondSaleCurrency);
+            secondSaleInput.dataset.currencyMode = effectiveCurrencyMode(draft.secondSaleCurrency);
+            dialog.querySelector('[data-bulk-product-currency-label="secondSaleCurrency"]').textContent = currencyLabel(draft.secondSaleCurrency);
+        }
         dialog.querySelector('#bulkProductPurchase-pending').dataset.currencyMode = effectiveCurrencyMode(draft.purchaseCurrency);
         dialog.querySelector('#bulkProductSale-pending').dataset.currencyMode = effectiveCurrencyMode(draft.saleCurrency);
         dialog.querySelector('#bulkProductQuantity-pending').value = draft.quantity;
@@ -2914,9 +2926,13 @@
     function toggleBulkProductAddCurrency(modal, currencyField) {
         if (!secondaryCurrencyEnabled()) return;
         var draft = modal._bulkProductAddDraft;
-        if (!draft || (currencyField !== 'purchaseCurrency' && currencyField !== 'saleCurrency')) return;
-        var priceField = currencyField === 'purchaseCurrency' ? 'purchasePrice' : 'salePrice';
-        var inputId = currencyField === 'purchaseCurrency' ? 'bulkProductPurchase-pending' : 'bulkProductSale-pending';
+        var priceField = currencyField === 'purchaseCurrency'
+            ? 'purchasePrice'
+            : currencyField === 'saleCurrency' ? 'salePrice' : currencyField === 'secondSaleCurrency' ? 'secondSalePrice' : '';
+        if (!draft || !priceField) return;
+        var inputId = currencyField === 'purchaseCurrency'
+            ? 'bulkProductPurchase-pending'
+            : currencyField === 'saleCurrency' ? 'bulkProductSale-pending' : 'bulkProductSecondSale-pending';
         var currentMode = effectiveCurrencyMode(draft[currencyField] || 'primary');
         var nextMode = currentMode === 'secondary' ? 'primary' : 'secondary';
         var inputValue = bulkDraftNumber(draft, priceField);
@@ -2976,10 +2992,12 @@
         var nameInput = dialog.querySelector('#bulkProductAddName');
         var purchaseInput = dialog.querySelector('#bulkProductPurchase-pending');
         var saleInput = dialog.querySelector('#bulkProductSale-pending');
+        var secondSaleInput = dialog.querySelector('#bulkProductSecondSale-pending');
         var quantityInput = dialog.querySelector('#bulkProductQuantity-pending');
         draft.name = String(nameInput.value || '').trim();
         draft.purchasePrice = purchaseInput.value;
         draft.salePrice = saleInput.value;
+        if (secondSaleInput) draft.secondSalePrice = secondSaleInput.value;
         draft.quantity = quantityInput.value;
         draft.note = String(dialog.querySelector('#bulkProductAddNote').value || '').trim();
         var invalidField = null;
@@ -2993,6 +3011,11 @@
         } else if (bulkDraftNumber(draft, 'salePrice') === null || bulkDraftNumber(draft, 'salePrice') < 0) {
             invalidField = saleInput;
             errorMessage = 'أدخل سعر بيع صحيحًا.';
+        } else if (currency.secondSalePriceEnabled && currency.secondSalePriceMode === 'manual' &&
+            String(draft.secondSalePrice || '').trim() &&
+            (bulkDraftNumber(draft, 'secondSalePrice') === null || bulkDraftNumber(draft, 'secondSalePrice') < 0)) {
+            invalidField = secondSaleInput;
+            errorMessage = 'أدخل سعرًا إضافيًا صحيحًا.';
         } else if (bulkDraftNumber(draft, 'quantity') === null || bulkDraftNumber(draft, 'quantity') < 0) {
             invalidField = quantityInput;
             errorMessage = 'أدخل كمية صحيحة.';
@@ -3029,8 +3052,14 @@
             purchasePrice: '',
             purchaseCurrency: defaultCurrencyMode('purchase'),
             salePrice: '',
-            saleCurrency: defaultCurrencyMode('sale')
+            saleCurrency: defaultCurrencyMode('sale'),
+            secondSalePrice: '',
+            secondSaleCurrency: defaultCurrencyMode('sale')
         };
+        var quantityFieldMarkup = '<label class="bulk-product-add-quantity" for="bulkProductQuantity-pending"><span class="bulk-product-field-heading">الكمية</span><input id="bulkProductQuantity-pending" type="number" min="0" step="any" inputmode="decimal" required data-bulk-product-field="quantity"></label>';
+        var secondSaleAndQuantityMarkup = currency.secondSalePriceEnabled
+            ? '<div class="bulk-product-quantity-price-row bulk-product-add-quantity-price-row">' + bulkProductSecondSalePriceFieldMarkup(templateDraft) + quantityFieldMarkup + '</div>'
+            : quantityFieldMarkup;
         var backdrop = document.createElement('div');
         backdrop.id = 'bulkProductAddModal';
         backdrop.className = 'modal-backdrop bulk-product-add-backdrop';
@@ -3044,11 +3073,11 @@
             '<label class="bulk-product-add-name" for="bulkProductAddName"><span class="bulk-product-field-heading">اسم المنتج</span><input id="bulkProductAddName" type="text" maxlength="200" autocomplete="off" required data-bulk-product-field="name"></label>' +
             bulkProductPriceFieldMarkup(templateDraft, 'purchasePrice', 'سعر الشراء') +
             bulkProductPriceFieldMarkup(templateDraft, 'salePrice', 'سعر البيع') +
-            '<label class="bulk-product-add-quantity" for="bulkProductQuantity-pending"><span class="bulk-product-field-heading">الكمية</span><input id="bulkProductQuantity-pending" type="number" min="0" step="any" inputmode="decimal" required data-bulk-product-field="quantity"></label>' +
+            secondSaleAndQuantityMarkup +
             '<label class="bulk-product-note-field" for="bulkProductAddNote"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductAddNote" type="text" maxlength="40" autocomplete="off" data-bulk-product-field="note" placeholder="ملاحظة اختيارية للمنتج"></label>' +
             '</div>' +
             '<p class="form-error bulk-product-add-error" id="bulkProductAddError" role="alert" hidden></p>' +
-            '<p class="bulk-product-below-cost-warning" role="status" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>سعر البيع أقل من سعر الشراء؛ بيع المنتج بهذا السعر قد يسبب خسارة.</span></p>' +
+            '<p class="bulk-product-below-cost-warning" role="status" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>يوجد سعر بيع أقل من سعر الشراء؛ استخدامه قد يسبب خسارة.</span></p>' +
             '<div class="bulk-product-add-actions"><button type="button" data-bulk-product-add-cancel>إلغاء</button><button type="button" class="bulk-product-add-confirm">إضافة المنتج</button></div>' +
             '</section>';
         document.body.appendChild(backdrop);
@@ -3071,7 +3100,9 @@
             var field = event.target.closest('[data-bulk-product-field]');
             var draft = modal._bulkProductAddDraft;
             if (!field || !draft) return;
-            draft[field.dataset.bulkProductField] = field.value;
+            var fieldName = field.dataset.bulkProductField;
+            draft[fieldName] = field.value;
+            if (fieldName === 'secondSalePrice') draft.secondSalePriceEdited = true;
             field.setAttribute('aria-invalid', 'false');
             updateBulkProductAddDialogStatus(modal);
         });
@@ -3277,7 +3308,7 @@
             }
             var secondSalePriceValue = null;
             var secondSalePriceEdited = false;
-            if (draft.isRegistered && currency.secondSalePriceEnabled) {
+            if (currency.secondSalePriceEnabled) {
                 if (currency.secondSalePriceMode === 'manual') {
                     var secondSalePriceText = String(draft.secondSalePrice || '').trim();
                     var secondSalePriceInput = bulkDraftNumber(draft, 'secondSalePrice');
@@ -3285,16 +3316,14 @@
                         (secondSalePriceInput !== null && secondSalePriceInput < 0)) {
                         return { error: 'أدخل سعرًا إضافيًا صحيحًا للمنتج رقم ' + (index + 1) + '.' };
                     }
-                    secondSalePriceEdited = draft.secondSalePriceEdited === true;
-                    if (secondSalePriceEdited) {
-                        secondSalePriceValue = secondSalePriceInput === null
-                            ? null
-                            : valueToPrimary(secondSalePriceInput, draft.secondSaleCurrency);
-                        if (secondSalePriceInput !== null && secondSalePriceValue === null) {
+                    secondSalePriceEdited = draft.isRegistered && draft.secondSalePriceEdited === true;
+                    if (draft.isRegistered && !secondSalePriceEdited) {
+                        secondSalePriceValue = draft.originalSecondSalePricePrimary;
+                    } else if (secondSalePriceInput !== null) {
+                        secondSalePriceValue = valueToPrimary(secondSalePriceInput, draft.secondSaleCurrency);
+                        if (secondSalePriceValue === null) {
                             return { error: 'تعذر تحويل السعر الإضافي للمنتج رقم ' + (index + 1) + ' بالعملة المحددة.' };
                         }
-                    } else {
-                        secondSalePriceValue = draft.originalSecondSalePricePrimary;
                     }
                 } else {
                     secondSalePriceValue = secondSalePrice({ salePrice: salePrice });
@@ -5723,7 +5752,9 @@
                 (bulkProductDrafts.some(function (draft) {
                     return draft.purchaseCurrency === 'secondary' || draft.saleCurrency === 'secondary' || draft.secondSaleCurrency === 'secondary';
                 }) || Boolean(locationModal._bulkProductAddDraft &&
-                    (locationModal._bulkProductAddDraft.purchaseCurrency === 'secondary' || locationModal._bulkProductAddDraft.saleCurrency === 'secondary')))
+                    (locationModal._bulkProductAddDraft.purchaseCurrency === 'secondary' ||
+                        locationModal._bulkProductAddDraft.saleCurrency === 'secondary' ||
+                        locationModal._bulkProductAddDraft.secondSaleCurrency === 'secondary')))
                 ? currency.exchangeRate
                 : null,
             bulkProductNote: locationModal.dataset.mode === 'create' ? locationModal.querySelector('#bulkProductNote').value : '',
@@ -5755,6 +5786,9 @@
                     purchaseCurrency: locationModal._bulkProductAddDraft.purchaseCurrency,
                     salePrice: locationModal._bulkProductAddDraft.salePrice,
                     saleCurrency: locationModal._bulkProductAddDraft.saleCurrency,
+                    secondSalePrice: locationModal._bulkProductAddDraft.secondSalePrice,
+                    secondSaleCurrency: locationModal._bulkProductAddDraft.secondSaleCurrency,
+                    secondSalePriceEdited: Boolean(locationModal._bulkProductAddDraft.secondSalePriceEdited),
                     quantity: locationModal._bulkProductAddDraft.quantity
                 }
                 : null
@@ -9654,6 +9688,9 @@
                                 createdAt: timestamp,
                                 updatedAt: timestamp
                             };
+                            if (currency.secondSalePriceEnabled && currency.secondSalePriceMode === 'manual') {
+                                newProductData.secondSalePrice = product.secondSalePrice;
+                            }
                             tx.set(itemRefs[index], newProductData);
                             return Object.assign({ id: itemRefs[index].id }, newProductData);
                         }

@@ -2436,6 +2436,7 @@ body input[type="number"]::-webkit-outer-spin-button {
 .bulk-product-add-fields { margin-top: 8px; }
 .bulk-product-add-name,
 .bulk-product-add-quantity { grid-column: 1 / -1; }
+.bulk-product-add-fields .bulk-product-add-quantity-price-row > .bulk-product-add-quantity { grid-column: auto; }
 .bulk-product-add-error[hidden] { display: none; }
 .bulk-product-add-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .bulk-product-add-actions button { min-height: 43px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: .76rem; font-weight: 800; }
