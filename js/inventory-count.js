@@ -217,7 +217,8 @@
         var secondary = Math.round(summary.capitalPrimary * rate);
         return '<span dir="auto">' + escapeHtml(primary) + '</span>' +
             '<span class="inventory-count-summary-capital-separator" aria-hidden="true">·</span>' +
-            '<span dir="auto">' + escapeHtml(formatNumber(secondary) + ' ' + getCurrencyLabel(currencySession)) + '</span>';
+            '<span dir="ltr"><bdi dir="ltr">' + escapeHtml(formatNumber(secondary)) +
+            '</bdi><bdi dir="auto">' + escapeHtml(getCurrencyLabel(currencySession)) + '</bdi></span>';
     }
 
     function renderSummary(containerId) {
