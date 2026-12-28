@@ -1067,10 +1067,10 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 .dropdown-list-scroll-controls button {
     display: grid;
     position: absolute;
-    bottom: 8px;
-    width: 34px;
-    height: 34px;
-    min-height: 34px;
+    bottom: 18px;
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
     margin: 0;
     padding: 0;
     place-items: center;
@@ -1086,13 +1086,13 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
     pointer-events: auto;
 }
 .dropdown-list-scroll-controls [data-dropdown-scroll-up] {
-    right: 6px;
+    right: 8px;
     background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #3b82f6 100%);
     border: 0;
     color: #fff;
 }
 .dropdown-list-scroll-controls [data-dropdown-scroll-down] {
-    left: 6px;
+    left: 8px;
     background: rgba(15, 23, 42, .88);
     border: 0;
     color: #fff;

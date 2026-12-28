@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v695';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v697';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -22,7 +22,7 @@ const APP_SHELL = [
     './manifest.json',
     ...EXTERNAL_APP_SHELL,
     './css/mob-admin.css?v=bulk-confirmation-header-match-11',
-    './css/mob-admin.css?v=dropdown-scroll-v8',
+    './css/mob-admin.css?v=dropdown-arrows-v10',
     './css/inventory-count.css?v=inventory-count-fast-feedback-2',
     './css/balance-verification.css?v=help-removal-1',
     './js/mob-admin-helpers.js?v=rack-number-normalization-1',
@@ -33,7 +33,7 @@ const APP_SHELL = [
     './js/purchase-order-helpers.js?v=purchase-order-currency-precision-3',
     './js/purchase-order-renderer.js?v=purchase-order-ux-5',
     './js/mob-admin.js?v=bulk-confirmation-header-match-11',
-    './js/mob-admin.js?v=dropdown-scroll-v8',
+    './js/mob-admin.js?v=dropdown-arrows-v10',
     './js/inventory-count.js?v=inventory-count-fast-feedback-4',
     './js/balance-verification.js?v=help-removal-1',
     './js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1',
