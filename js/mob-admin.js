@@ -7358,6 +7358,7 @@
     function setupDropdownProgressiveList(container, itemsForList, renderRow, batchSize, resetScroll) {
         if (!container) return;
         batchSize = Number(batchSize) || 24;
+        var previousScrollTop = container.scrollTop;
         var top = container._dropdownScrollControls ||
             Array.from(document.querySelectorAll('.dropdown-list-scroll-controls')).find(function (controls) {
                 return controls._dropdownContainer === container;
@@ -7400,6 +7401,12 @@
         container._dropdownProgressiveState = state;
         if (resetScroll === true) container.scrollTop = 0;
         renderDropdownVirtualWindow(container, true);
+        if (resetScroll !== true) {
+            container.scrollTop = previousScrollTop;
+            window.requestAnimationFrame(function () {
+                if (container.isConnected) container.scrollTop = previousScrollTop;
+            });
+        }
         if (!container._dropdownVirtualScrollAdded) {
             container._dropdownVirtualScrollAdded = true;
             container.addEventListener('scroll', function () {
