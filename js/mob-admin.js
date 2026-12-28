@@ -2648,7 +2648,7 @@
                     return String(value || '').toLocaleLowerCase().indexOf(search) !== -1;
                 }));
         });
-        var results = purchaseOrderHelpers.sortProducts(matchingItems, bulkRegisteredProductSortMode).slice(0, 60);
+        var results = purchaseOrderHelpers.sortProducts(matchingItems, bulkRegisteredProductSortMode);
         var status = modal.querySelector('#bulkRegisteredProductStatus');
         status.textContent = 'حدد المنتجات التي اشتريتها وقم بتعديلها بعد الانتهاء.';
         if (!matchingItems.length) {
@@ -2657,7 +2657,7 @@
                 '</p>';
             return;
         }
-        container.innerHTML = results.map(function (item) {
+        var renderBulkChoice = function (item) {
             var itemId = String(item.id);
             var registeredDraft = bulkProductDrafts.find(function (draft) {
                 return draft.isRegistered && String(draft.itemId) === itemId;
@@ -2697,7 +2697,8 @@
                 '" data-add-bulk-registered-product="' + esc(itemId) + '" aria-label="زيادة الكمية المضافة من ' +
                 esc(name) + '">+</button><small class="invoice-product-added-count">الكمية المضافة: ' +
                 esc(money(addedQuantity === null ? 0 : addedQuantity)) + '</small></div></article>';
-        }).join('');
+        };
+        setupDropdownProgressiveList(container, results, renderBulkChoice, 12);
     }
 
     function setBulkRegisteredProductSort(modal, mode) {
@@ -7232,6 +7233,105 @@
         toggle.title = 'التبديل إلى ' + nextPriceLabel;
     }
 
+    function setupDropdownProgressiveList(container, itemsForList, renderRow, batchSize) {
+        if (!container) return;
+        batchSize = Number(batchSize) || 12;
+        var state = container._dropdownProgressiveState;
+        var top = container.querySelector('.dropdown-list-scroll-controls');
+        if (!top) {
+            top = document.createElement('div');
+            top.className = 'dropdown-list-scroll-controls';
+            top.innerHTML = '<button type="button" data-dropdown-scroll-up aria-label="الصعود إلى أعلى القائمة">↑</button>' +
+                '<button type="button" data-dropdown-scroll-down aria-label="النزول إلى أسفل القائمة">↓</button>';
+            container.appendChild(top);
+        }
+        var upButton = top.querySelector('[data-dropdown-scroll-up]');
+        var downButton = top.querySelector('[data-dropdown-scroll-down]');
+        upButton.onclick = function () {
+            container.scrollBy({ top: -Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+        };
+        downButton.onclick = function () {
+            container.scrollBy({ top: Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+        };
+        if (!state) {
+            state = {};
+            container._dropdownProgressiveState = state;
+            container.addEventListener('scroll', function () {
+                var current = container._dropdownProgressiveState;
+                if (!current) return;
+                if (container.scrollTop + container.clientHeight >= container.scrollHeight - 40) {
+                    appendDropdownProgressiveBatch(container, current);
+                }
+                updateDropdownScrollButtons(container);
+            }, { passive: true });
+        }
+        state.items = Array.isArray(itemsForList) ? itemsForList : [];
+        state.visibleCount = 0;
+        state.batchSize = batchSize;
+        state.renderRow = renderRow;
+        container.scrollTop = 0;
+        container.innerHTML = '';
+        container.appendChild(top);
+        appendDropdownProgressiveBatch(container, Object.assign({}, state, { batchSize: batchSize }), true);
+        state.visibleCount = container.querySelectorAll('[data-dropdown-progressive-row]').length;
+        updateDropdownScrollButtons(container);
+    }
+
+    function appendDropdownProgressiveBatch(container, state, replaceState) {
+        if (!container || !state || !state.items) return;
+        var batchSize = state.batchSize || 12;
+        var nextCount = Math.min(state.items.length, state.visibleCount + batchSize);
+        if (nextCount <= state.visibleCount && state.items.length) return;
+        var html = [];
+        for (var i = state.visibleCount; i < nextCount; i++) {
+            html.push(state.renderRow(state.items[i], i));
+        }
+        var top = container.querySelector('.dropdown-list-scroll-controls');
+        var fragment = document.createElement('div');
+        fragment.innerHTML = html.join('');
+        Array.from(fragment.children).forEach(function (element) {
+            element.setAttribute('data-dropdown-progressive-row', '');
+            container.insertBefore(element, top);
+        });
+        state.visibleCount = nextCount;
+        container._dropdownProgressiveState.visibleCount = nextCount;
+    }
+
+    function setupDropdownScrollControlsOnly(container) {
+        if (!container) return;
+        var controls = container.querySelector('.dropdown-list-scroll-controls');
+        if (!controls) {
+            controls = document.createElement('div');
+            controls.className = 'dropdown-list-scroll-controls';
+            controls.innerHTML = '<button type="button" data-dropdown-scroll-up aria-label="الصعود إلى أعلى القائمة">↑</button>' +
+                '<button type="button" data-dropdown-scroll-down aria-label="النزول إلى أسفل القائمة">↓</button>';
+            container.appendChild(controls);
+        }
+        var up = controls.querySelector('[data-dropdown-scroll-up]');
+        var down = controls.querySelector('[data-dropdown-scroll-down]');
+        up.onclick = function () {
+            container.scrollBy({ top: -Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+        };
+        down.onclick = function () {
+            container.scrollBy({ top: Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+        };
+        if (!container._dropdownScrollListenerAdded) {
+            container._dropdownScrollListenerAdded = true;
+            container.addEventListener('scroll', function () {
+                updateDropdownScrollButtons(container);
+            }, { passive: true });
+        }
+        updateDropdownScrollButtons(container);
+    }
+
+    function updateDropdownScrollButtons(container) {
+        if (!container) return;
+        var up = container.querySelector('[data-dropdown-scroll-up]');
+        var down = container.querySelector('[data-dropdown-scroll-down]');
+        if (up) up.disabled = container.scrollTop <= 2;
+        if (down) down.disabled = container.scrollTop + container.clientHeight >= container.scrollHeight - 2;
+    }
+
     function renderInvoiceProductChoices() {
         var container = $('invoiceProductChoices');
         if (!container) return;
@@ -7251,7 +7351,7 @@
                 '</p>';
             return;
         }
-        container.innerHTML = matchingItems.map(function (item) {
+        var renderInvoiceChoice = function (item) {
             var itemId = String(item.id);
             var oldLine = invoiceOriginalLine(itemId);
             var available = (number(item.quantity) || 0) + (oldLine ? number(oldLine.quantity) || 0 : 0);
@@ -7290,7 +7390,8 @@
                     '<button class="invoice-product-quantity-button invoice-product-add" type="button" data-modal-save-change data-invoice-add-product="' + esc(itemId) +
                     '" aria-label="زيادة الكمية المضافة من ' + esc(item.name || 'المنتج') + '"' + (atLimit ? ' disabled' : '') + '>+</button>' +
                     '<small class="invoice-product-added-count">الكمية المضافة: ' + esc(money(displayedQuantity)) + '</small></div></article>';
-        }).join('');
+        };
+        setupDropdownProgressiveList(container, matchingItems, renderInvoiceChoice, 12);
         container.scrollTop = previousScrollTop;
     }
 
@@ -10964,10 +11065,7 @@
     function updatePurchaseOrderPickerToggle() {
         var label = $('purchaseOrderPickerToggle').querySelector('.purchase-order-dropdown-label');
         if (!label) return;
-        var count = purchaseOrderLines.filter(function (line) { return line.registered; }).length;
-        label.textContent = count
-            ? 'اختر المنتجات المسجلة · المحدد: ' + money(count)
-            : 'اختر المنتجات المسجلة';
+        label.textContent = 'اختر المنتجات المسجلة';
     }
 
     function setPurchaseOrderMetadataOpen(open) {
@@ -10987,8 +11085,7 @@
             purchaseOrderSetFeedback(error.message || 'تعذر حساب إجماليات الطلبية.', 'error');
             return;
         }
-        $('purchaseOrderLinesTitle').textContent = 'المنتجات المضافة: ' +
-            money(summary.itemCount) + ' صنف / ' + money(summary.quantity) + ' قطعة';
+        $('purchaseOrderLinesTitle').textContent = 'المنتجات المضافة';
         var amount = function (value) {
             return purchaseOrderFormatAmount(value, purchaseOrderExchangeRate, purchaseOrderSecondaryCurrencyName);
         };
@@ -11027,35 +11124,28 @@
         var rows = lines.map(function (line, index) {
             var lineName = esc(line.productName || 'منتج');
             var expanded = purchaseOrderExpandedLines[index] === true;
-            var hasCommercialCode = line.productCode &&
-                (!line.productId || String(line.productCode) !== String(line.productId));
-            var code = line.registered && hasCommercialCode
-                ? '<small>الرمز: <bdi dir="auto">' + esc(line.productCode) + '</bdi></small>'
-                : '';
             var unitPriceInput = purchaseOrderPriceInputValue(line);
             var summaryQuantity = line.quantityInputInvalid ? line.quantityInput : money(line.quantity);
-            var unitPrice = line.unitPrice === null || line.unitPrice === undefined
-                ? 'سعر الشراء مطلوب لإكمال الإجمالي'
-                : 'إجمالي التكلفة: ' + purchaseOrderFormatAmount(line.lineTotal, purchaseOrderExchangeRate, purchaseOrderSecondaryCurrencyName);
-            var totalClass = line.unitPrice === null || line.unitPrice === undefined ? ' is-unpriced' : '';
+            var summaryPrice = line.unitPrice === null || line.unitPrice === undefined
+                ? 'إجمالي التكلفة المتوقعة: مطلوب'
+                : 'إجمالي التكلفة المتوقعة: ' + purchaseOrderFormatAmount(line.lineTotal, purchaseOrderExchangeRate, purchaseOrderSecondaryCurrencyName);
             var detailsId = 'purchaseOrderLineDetails-' + index;
             return '<article class="purchase-order-line' + (expanded ? ' is-expanded' : '') + (line.registered ? '' : ' is-unregistered') + '">' +
                 '<div class="purchase-order-line-summary"><button class="purchase-order-line-toggle" type="button" data-toggle-purchase-line="' + index +
                 '" aria-expanded="' + String(expanded) + '" aria-controls="' + detailsId + '" aria-label="' +
                 (expanded ? 'طي تفاصيل ' : 'فتح تفاصيل ') + lineName + '">' +
-                '<span class="purchase-order-line-summary-name">' + lineName + '</span>' +
+                '<span class="purchase-order-line-summary-name"><span class="invoice-line-number">' + (index + 1) + '</span><span class="purchase-order-line-summary-name-text">' + lineName + '</span><small class="purchase-order-line-status ' + (line.registered ? 'is-existing' : 'is-new') + '">' + (line.registered ? 'موجود' : 'جديد') + '</small></span>' +
                 '<span class="purchase-order-line-summary-quantity">الكمية: <bdi dir="auto" data-purchase-line-summary-quantity="' + index + '">' +
-                esc(summaryQuantity) + '</bdi></span><i class="fas fa-chevron-down purchase-order-line-chevron" aria-hidden="true"></i></button>' +
+                esc(summaryQuantity) + '</bdi></span><span class="purchase-order-line-summary-price' + (line.unitPrice === null || line.unitPrice === undefined ? ' is-unpriced' : '') + '" data-purchase-line-summary-price="' + index + '">' +
+                esc(summaryPrice) + '</span><i class="fas fa-chevron-down purchase-order-line-chevron" aria-hidden="true"></i></button>' +
                 '<button class="purchase-order-line-remove" type="button" data-remove-purchase-line="' + index + '" aria-label="حذف ' + lineName +
                 ' من الطلبية"><i class="fas fa-trash" aria-hidden="true"></i></button></div>' +
                 '<div class="purchase-order-line-details" id="' + detailsId + '" data-purchase-line-details="' + index + '"' +
-                (expanded ? '' : ' hidden') + '><div class="purchase-order-line-details-meta"><span class="purchase-order-line-badge">' +
-                (line.registered ? 'مسجل' : 'غير مسجل') + '</span>' + code + '</div><div class="purchase-order-line-fields">' +
+                (expanded ? '' : ' hidden') + '><div class="purchase-order-line-fields">' +
                 '<label class="purchase-order-line-field">الكمية المطلوبة<input type="number" min="0.01" step="0.01" inputmode="decimal" data-purchase-line-quantity="' + index + '" value="' +
                 esc(line.quantityInput === undefined ? line.quantity : line.quantityInput) + '" aria-invalid="' + (line.quantityInputInvalid ? 'true' : 'false') + '"></label>' +
                 '<label class="purchase-order-line-field">سعر الشراء للوحدة (' + esc(purchaseOrderPriceCurrency(line.priceCurrencyMode)) + ')<input type="text" inputmode="decimal" data-currency-amount-input data-currency-mode="' + esc(line.priceCurrencyMode) + '" required data-purchase-line-price="' + index + '" value="' +
                 esc(currencyAmountInputValue(unitPriceInput, line.priceCurrencyMode)) + '" placeholder="أدخل السعر" aria-invalid="' + (line.priceInputInvalid || line.priceRequiredMissing ? 'true' : 'false') + '"></label>' +
-                '<div class="purchase-order-line-total-cell"><p class="purchase-order-line-total' + totalClass + '" data-purchase-line-total="' + index + '">' + esc(unitPrice) + '</p></div>' +
                 '</div><label class="purchase-order-line-field purchase-order-line-note-cell">ملاحظات (اختياري)<textarea rows="1" maxlength="1000" data-purchase-line-note="' + index + '" placeholder="أضف ملاحظة للصنف">' +
                 esc(line.noteInput === undefined ? line.note || '' : line.noteInput) + '</textarea></label></div></article>';
         }).join('');
@@ -11078,13 +11168,15 @@
             });
             var product = items.find(function (item) { return String(item.id) === productId; });
             var productName = product && product.name || 'المنتج';
-            var addedQuantity = line ? money(line.quantity) : '';
+            var requestedQuantity = line ? money(line.quantity) : '0';
             var result = button.closest('.purchase-order-product-result');
             if (result) result.classList.toggle('is-added', Boolean(line));
-            button.classList.toggle('is-added', Boolean(line));
-            button.textContent = line ? 'مضاف +' + addedQuantity : 'إضافة +1';
+            var removeButton = result && result.querySelector('[data-remove-purchase-product]');
+            var count = result && result.querySelector('.invoice-product-added-count');
+            if (removeButton) removeButton.disabled = !line;
+            if (count) count.textContent = 'الكمية المطلوبة: ' + requestedQuantity;
             button.setAttribute('aria-label', line
-                ? 'أضف وحدة أخرى من ' + productName + ' إلى الطلب؛ الكمية المضافة حاليًا ' + addedQuantity
+                ? 'أضف وحدة أخرى من ' + productName + ' إلى الطلب؛ الكمية المطلوبة حاليًا ' + requestedQuantity
                 : 'أضف وحدة واحدة من ' + productName + ' إلى الطلب');
         });
     }
@@ -11140,11 +11232,20 @@
         var rows = visibleItems.map(function (item) {
             var stock = number(item.quantity) || 0;
             var code = purchaseOrderProductCode(item);
-            return '<div class="purchase-order-product-result' + (stock <= 0 ? ' is-out-of-stock' : '') + '" data-purchase-product-result="' + esc(item.id) + '"><div><strong>' + esc(item.name || 'منتج') +
+            var line = purchaseOrderLines.find(function (entry) {
+                return entry.registered && entry.productId === String(item.id);
+            });
+            var displayedQuantity = line ? (number(line.quantity) || 0) : 0;
+            return '<div class="purchase-order-product-result' + (stock <= 0 ? ' is-out-of-stock' : '') + (line ? ' is-added' : '') + '" data-purchase-product-result="' + esc(item.id) + '"><div><strong>' + esc(item.name || 'منتج') +
                 '</strong><small class="purchase-order-product-price">سعر الشراء: ' + formatCurrentPriceInline(item.purchasePrice, true) +
                 '</small><small>' + (code ? 'الرمز: <bdi dir="auto">' + esc(code) + '</bdi> · ' : '') +
                 'الكمية المتوفرة: ' + esc(money(stock)) +
-                '</small></div><button type="button" data-add-purchase-product="' + esc(item.id) + '">إضافة +1</button></div>';
+                '</small></div><div class="invoice-product-choice-actions purchase-order-product-actions">' +
+                '<button type="button" class="invoice-product-quantity-button invoice-product-remove" data-remove-purchase-product="' + esc(item.id) +
+                '" aria-label="إنقاص الكمية المطلوبة من ' + esc(item.name || 'المنتج') + '"' + (line ? '' : ' disabled') + '>−</button>' +
+                '<button type="button" class="invoice-product-quantity-button invoice-product-add" data-add-purchase-product="' + esc(item.id) +
+                '" aria-label="زيادة الكمية المطلوبة من ' + esc(item.name || 'المنتج') + '">+</button>' +
+                '<small class="invoice-product-added-count">الكمية المطلوبة: ' + esc(money(displayedQuantity)) + '</small></div></div>';
         }).join('');
         container.innerHTML = topSpacer + rows + bottomSpacer;
         purchaseOrderVirtualStart = range.start;
@@ -11174,6 +11275,7 @@
         if (measuredRange.start !== purchaseOrderVirtualStart || measuredRange.end !== purchaseOrderVirtualEnd) {
             schedulePurchaseOrderProductVirtualRender();
         }
+        setupDropdownScrollControlsOnly(container);
     }
 
     function schedulePurchaseOrderProductVirtualRender() {
@@ -11694,25 +11796,32 @@
 
     function updatePurchaseOrderLineTotal(index) {
         var line = purchaseOrderLines[index];
-        var total = $('purchaseOrderLines').querySelector('[data-purchase-line-total="' + index + '"]');
-        if (!line || !total) return;
+        var summaryPrice = $('purchaseOrderLines').querySelector('[data-purchase-line-summary-price="' + index + '"]');
+        if (!line) return;
         if (line.unitPrice === null || line.unitPrice === undefined) {
-            total.textContent = 'سعر الشراء مطلوب لإكمال الإجمالي';
-            total.classList.add('is-unpriced');
+            if (summaryPrice) {
+                summaryPrice.textContent = 'إجمالي التكلفة المتوقعة: مطلوب';
+                summaryPrice.classList.add('is-unpriced');
+            }
             return;
         }
         try {
             var normalized = purchaseOrderHelpers.normalizeLine(line);
             line.lineTotal = normalized.lineTotal;
-            total.textContent = 'إجمالي التكلفة: ' + purchaseOrderFormatAmount(
+            var formattedTotal = purchaseOrderFormatAmount(
                 normalized.lineTotal,
                 purchaseOrderExchangeRate,
                 purchaseOrderSecondaryCurrencyName
             );
-            total.classList.remove('is-unpriced');
+            if (summaryPrice) {
+                summaryPrice.textContent = 'إجمالي التكلفة المتوقعة: ' + formattedTotal;
+                summaryPrice.classList.remove('is-unpriced');
+            }
         } catch (error) {
-            total.textContent = error.message || 'تحقق من بيانات الصنف.';
-            total.classList.add('is-unpriced');
+            if (summaryPrice) {
+                summaryPrice.textContent = 'إجمالي التكلفة المتوقعة: مطلوب';
+                summaryPrice.classList.add('is-unpriced');
+            }
         }
     }
 
@@ -11788,6 +11897,25 @@
         updatePurchaseOrderLineTotal(index);
         renderPurchaseOrderSummary();
         if (quantityField) updatePurchaseOrderProductAddButtons();
+    }
+
+    function decreaseRegisteredProductInPurchaseOrder(productId) {
+        var existingLineIndex = purchaseOrderLines.findIndex(function (line) {
+            return line.registered && line.productId === String(productId);
+        });
+        if (existingLineIndex < 0) return;
+        var existingLine = purchaseOrderLines[existingLineIndex];
+        var nextQuantity = Math.max(0, (number(existingLine.quantity) || 0) - 1);
+        if (nextQuantity <= 0) {
+            purchaseOrderLines.splice(existingLineIndex, 1);
+            delete purchaseOrderExpandedLines[existingLineIndex];
+        } else {
+            existingLine.quantity = nextQuantity;
+            existingLine.quantityInput = String(Number(nextQuantity.toFixed(2)));
+            delete existingLine.quantityInputInvalid;
+        }
+        markPurchaseOrderDirty();
+        renderPurchaseOrderLines();
     }
 
     function addRegisteredProductToPurchaseOrder(productId) {
@@ -13727,8 +13855,13 @@
         setPurchaseOrderProductSort(purchaseOrderProductSortMode === 'stock-asc' ? 'name-asc' : 'stock-asc');
     });
     $('purchaseOrderProductResults').addEventListener('click', function (event) {
-        var button = event.target.closest('[data-add-purchase-product]');
-        if (button) addRegisteredProductToPurchaseOrder(button.dataset.addPurchaseProduct);
+        var removeButton = event.target.closest('[data-remove-purchase-product]');
+        if (removeButton) {
+            if (!removeButton.disabled) decreaseRegisteredProductInPurchaseOrder(removeButton.dataset.removePurchaseProduct);
+            return;
+        }
+        var addButton = event.target.closest('[data-add-purchase-product]');
+        if (addButton) addRegisteredProductToPurchaseOrder(addButton.dataset.addPurchaseProduct);
     });
     $('purchaseOrderUnregisteredToggle').addEventListener('click', function () {
         if (!$('purchaseOrderUnregisteredModal').hidden) return;
@@ -13842,7 +13975,9 @@
     function updateProductPriceBlurButton() {
         var button = $('toggleProductPriceBlurButton');
         button.setAttribute('aria-pressed', String(productPriceBlurDisabled));
-        button.querySelector('span').textContent = productPriceBlurDisabled ? 'تمويه' : 'إلغاء التمويه';
+        var label = productPriceBlurDisabled ? 'تمويه' : 'إلغاء التمويه';
+        button.setAttribute('aria-label', label);
+        button.querySelector('span').textContent = label;
         button.querySelector('i').className = 'fas ' + (productPriceBlurDisabled ? 'fa-eye-slash' : 'fa-eye');
     }
 
@@ -14756,7 +14891,7 @@
             openModal('currencySettingsModal');
         });
     });
-    $('accountButton').addEventListener('click', async function () {
+    async function openAccountModal() {
         var user = auth && auth.currentUser;
         activateCompanyTab($('companyInfoTab'));
         $('companyProfileStatus').textContent = '';
@@ -14767,7 +14902,8 @@
             await persistPendingRegistrationProfile(user);
             await loadAccountProfile(user, true);
         }
-    });
+    }
+    $('accountMenuButton').addEventListener('click', openAccountModal);
     $('userProfileButton').addEventListener('click', async function () {
         var user = auth && auth.currentUser;
         renderAccountProfile(user);
