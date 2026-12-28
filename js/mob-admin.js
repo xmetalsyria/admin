@@ -2623,17 +2623,59 @@
             : '—';
     }
 
+    function fitBulkRegisteredProductDropdown(modal) {
+        var dropdown = modal && modal.querySelector('#bulkRegisteredProductDropdown');
+        var bulkForm = modal && modal.querySelector('#bulkProductForm');
+        var footer = bulkForm && bulkForm.querySelector('.bulk-product-actions');
+        if (!dropdown || !footer || dropdown.hidden) return;
+        var top = dropdown.getBoundingClientRect().top;
+        var footerTop = footer.getBoundingClientRect().top;
+        var availableHeight = Math.floor(footerTop - top - 8);
+        var targetHeight = Math.max(180, availableHeight);
+        dropdown.style.height = targetHeight + 'px';
+        dropdown.style.maxHeight = targetHeight + 'px';
+    }
+
+    function fitInvoiceSaleProductDropdown() {
+        var dropdown = $('invoiceProductDropdown');
+        var footer = document.querySelector('.invoice-sale-actions');
+        if (!dropdown || !footer || dropdown.hidden) return;
+        var top = dropdown.getBoundingClientRect().top;
+        var footerTop = footer.getBoundingClientRect().top;
+        var availableHeight = Math.floor(footerTop - top - 8);
+        var targetHeight = Math.max(180, availableHeight);
+        dropdown.style.height = targetHeight + 'px';
+        dropdown.style.maxHeight = targetHeight + 'px';
+        dropdown.style.marginBottom = '0';
+    }
+
+    function fitPurchaseOrderProductDropdown() {
+        var dropdown = $('purchaseOrderPickerDropdown');
+        var footer = document.querySelector('.purchase-order-summary-section');
+        if (!dropdown || !footer || dropdown.hidden) return;
+        var top = dropdown.getBoundingClientRect().top;
+        var footerTop = footer.getBoundingClientRect().top;
+        var availableHeight = Math.floor(footerTop - top - 8);
+        var targetHeight = Math.max(180, availableHeight);
+        dropdown.style.height = targetHeight + 'px';
+        dropdown.style.maxHeight = targetHeight + 'px';
+        dropdown.style.marginBottom = '0';
+    }
+
     function updateBulkRegisteredProductToggle(modal) {
         var label = modal.querySelector('#bulkRegisteredProductDropdownToggle .invoice-product-dropdown-label');
-        if (!label) return;
-        var count = bulkProductDrafts.filter(function (draft) { return draft.isRegistered; }).length;
-        label.textContent = count ? 'إضافة منتجات مسجلة · المحدد: ' + count : 'إضافة منتجات مسجلة';
+        if (label) label.textContent = 'إضافة منتجات مسجلة';
         var picker = modal.querySelector('.bulk-registered-product-picker');
         var dropdown = modal.querySelector('#bulkRegisteredProductDropdown');
         var stickyActions = modal.querySelector('.bulk-product-sticky-actions');
         var isOpen = Boolean(dropdown && !dropdown.hidden);
         if (picker) picker.classList.toggle('is-open', isOpen);
         if (stickyActions) stickyActions.classList.toggle('is-registered-picker-open', isOpen);
+        if (isOpen) {
+            window.requestAnimationFrame(function () {
+                fitBulkRegisteredProductDropdown(modal);
+            });
+        }
     }
 
     function renderBulkRegisteredProductChoices(modal) {
@@ -3739,6 +3781,18 @@
             var content = modal.querySelector('#bulkInvoiceDetailsContent');
             var opening = content.hidden;
             setBulkInvoiceDetailsExpanded(modal, opening);
+            window.requestAnimationFrame(function () {
+                fitBulkRegisteredProductDropdown(modal);
+            });
+        });
+        var bulkScrollContent = modal.querySelector('.bulk-product-scroll-content');
+        if (bulkScrollContent) {
+            bulkScrollContent.addEventListener('scroll', function () {
+                fitBulkRegisteredProductDropdown(modal);
+            }, { passive: true });
+        }
+        window.addEventListener('resize', function () {
+            fitBulkRegisteredProductDropdown(modal);
         });
         modal.addEventListener('click', function (event) {
             var content = modal.querySelector('#bulkInvoiceDetailsContent');
@@ -6182,7 +6236,7 @@
         } else if (layer.id === 'purchaseOrderModal') {
             target = layer.querySelector('#purchaseOrderComposePanel:not([hidden]) .purchase-order-compose-scroll');
         } else if (layer.id === 'invoiceSaleModal') {
-            target = layer.querySelector('.invoice-sale-products');
+            target = layer.querySelector('.invoice-sale-products-content');
         } else if (layer.id === 'categoryCreateModal') {
             target = layer.querySelector('.category-create-modal');
         } else if (layer.id === 'categorySettingsModal') {
@@ -7189,16 +7243,9 @@
     function updateInvoiceProductDropdownToggle() {
         var button = $('invoiceProductDropdownToggle');
         if (!button) return;
-        var productCount = invoiceDraftLines.length;
-        var pieceCount = invoiceDraftLines.reduce(function (total, line) {
-            var quantity = number(line.quantityInput === undefined ? line.quantity : line.quantityInput);
-            return total + (quantity === null ? 0 : quantity);
-        }, 0);
         var label = button.querySelector('.invoice-product-dropdown-label');
         if (!label) return;
-        label.textContent = productCount
-            ? 'المنتجات المحددة: ' + money(productCount) + ' منتج / ' + money(pieceCount) + ' قطعة'
-            : 'اختر المنتجات';
+        label.textContent = 'اختر المنتجات';
     }
 
     function invoiceProductSalePrice(item, mode) {
@@ -7720,9 +7767,7 @@
             warning.hidden = !belowCost;
             if (errors.length) hasErrors = true;
         });
-        $('invoiceSaleError').textContent = hasErrors
-            ? 'هناك أخطاء، راجع البيانات المدخلة في البطاقات الحمراء.'
-            : '';
+        if (hasErrors) notify('هناك أخطاء، راجع البيانات المدخلة في البطاقات الحمراء.');
         return hasErrors;
     }
 
@@ -7731,7 +7776,7 @@
         if (!container) return;
         renderInvoicePreparationSummary();
         if (!invoiceDraftLines.length) {
-            container.innerHTML = '<p class="invoice-lines-empty">أضف منتجًا واحدًا على الأقل إلى الفاتورة.</p>';
+            container.replaceChildren();
             refreshInvoiceLineValidation();
             renderInvoicePreview();
             return;
@@ -7901,14 +7946,13 @@
         var secondaryOption = select && select.querySelector('option[value="secondary"]');
         if (secondaryOption) secondaryOption.textContent = secondaryCurrencyName() + ' فقط';
         options.hidden = !enabled;
+        var toolbar = $('invoiceProductToolbar');
+        if (toolbar) toolbar.classList.toggle('has-currency-options', enabled);
         if (select) select.value = invoiceDisplayCurrency;
     }
 
     function setInvoiceError(message) {
-        $('invoiceSaleError').textContent = '';
-        $('invoiceDetailsError').textContent = '';
-        var target = $('invoiceDetailsModal').hidden ? $('invoiceSaleError') : $('invoiceDetailsError');
-        target.textContent = message || '';
+        if (message) notify(message);
     }
 
     function invoiceCompanyProfileSnapshot(profile) {
@@ -13983,17 +14027,26 @@
         var dropdown = $('purchaseOrderPickerDropdown');
         dropdown.hidden = !dropdown.hidden;
         this.setAttribute('aria-expanded', String(!dropdown.hidden));
-        if (!dropdown.hidden) schedulePurchaseOrderProductVirtualRender();
-        else hideDropdownScrollControls($('purchaseOrderProductResults'));
+        if (!dropdown.hidden) {
+            dropdown.classList.add('is-sized');
+            schedulePurchaseOrderProductVirtualRender();
+            window.requestAnimationFrame(fitPurchaseOrderProductDropdown);
+            window.setTimeout(fitPurchaseOrderProductDropdown, 120);
+        } else {
+            dropdown.classList.remove('is-sized');
+            hideDropdownScrollControls($('purchaseOrderProductResults'));
+        }
     });
     document.addEventListener('click', function (event) {
         var picker = document.querySelector('.purchase-order-picker');
         if (event.target.closest('.dropdown-list-scroll-controls')) return;
         if (picker && picker.contains(event.target)) return;
         $('purchaseOrderPickerDropdown').hidden = true;
+        $('purchaseOrderPickerDropdown').classList.remove('is-sized');
         $('purchaseOrderPickerToggle').setAttribute('aria-expanded', 'false');
         hideDropdownScrollControls($('purchaseOrderProductResults'));
     });
+    window.addEventListener('resize', fitPurchaseOrderProductDropdown);
     document.addEventListener('click', function (event) {
         var metadata = $('purchaseOrderMetadata');
         var content = $('purchaseOrderMetadataContent');
@@ -15331,7 +15384,8 @@
         if (await exportInvoiceImage(invoicePreviewExportInvoice, this)) closeModal('invoicePreviewModal');
     });
     $('saveInvoiceButton').addEventListener('click', submitInvoice);
-    $('invoiceSalePriceToggle').addEventListener('click', function () {
+    $('invoiceSalePriceToggle').addEventListener('click', function (event) {
+        event.stopPropagation();
         if (!currency.secondSalePriceEnabled) return;
         setInvoiceSalePriceMode(invoiceSalePriceMode === 'second' ? 'base' : 'second');
     });
@@ -15339,8 +15393,13 @@
         var dropdown = $('invoiceProductDropdown');
         dropdown.hidden = !dropdown.hidden;
         this.setAttribute('aria-expanded', String(!dropdown.hidden));
-        if (!dropdown.hidden) renderInvoiceProductChoices();
-        else hideDropdownScrollControls($('invoiceProductChoices'));
+        if (!dropdown.hidden) {
+            renderInvoiceProductChoices();
+            window.requestAnimationFrame(fitInvoiceSaleProductDropdown);
+            window.setTimeout(fitInvoiceSaleProductDropdown, 120);
+        } else {
+            hideDropdownScrollControls($('invoiceProductChoices'));
+        }
     });
     document.addEventListener('click', function (event) {
         var dropdown = $('invoiceProductDropdown');
@@ -15350,6 +15409,7 @@
         $('invoiceProductDropdownToggle').setAttribute('aria-expanded', 'false');
         hideDropdownScrollControls($('invoiceProductChoices'));
     });
+    window.addEventListener('resize', fitInvoiceSaleProductDropdown);
     $('invoiceProductSearch').addEventListener('input', renderInvoiceProductChoices);
     $('invoiceProductChoices').addEventListener('click', function (event) {
         var addButton = event.target.closest('[data-invoice-add-product]');
