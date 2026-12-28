@@ -3706,6 +3706,7 @@
                     event.preventDefault();
                     modal.querySelector('#bulkRegisteredProductDropdown').hidden = true;
                     modal.querySelector('#bulkRegisteredProductDropdownToggle').setAttribute('aria-expanded', 'false');
+                    hideDropdownScrollControls(modal.querySelector('#bulkRegisteredProductChoices'));
                     modal.querySelector('#bulkRegisteredProductDropdownToggle').focus();
                 } else close();
                 return;
@@ -3732,6 +3733,7 @@
             this.setAttribute('aria-expanded', String(opening));
             updateBulkRegisteredProductToggle(modal);
             if (opening) renderBulkRegisteredProductChoices(modal);
+            else hideDropdownScrollControls(modal.querySelector('#bulkRegisteredProductChoices'));
         });
         modal.querySelector('#bulkInvoiceDetailsToggle').addEventListener('click', function () {
             var content = modal.querySelector('#bulkInvoiceDetailsContent');
@@ -7249,7 +7251,13 @@
     function positionDropdownScrollControls(container, controls) {
         if (!container || !controls) return;
         var rect = container.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
+        var dropdown = container.closest('[hidden]');
+        if (!rect.width || !rect.height || container.hidden || dropdown) {
+            controls.classList.remove('show');
+            controls.style.width = '0px';
+            controls.style.height = '0px';
+            return;
+        }
         controls.style.left = rect.left + 'px';
         controls.style.top = rect.top + 'px';
         controls.style.width = rect.width + 'px';
@@ -7273,6 +7281,15 @@
         });
     }, true);
 
+    if (typeof MutationObserver !== 'undefined') {
+        var dropdownControlsObserver = new MutationObserver(function () {
+            document.querySelectorAll('.dropdown-list-scroll-controls').forEach(function (controls) {
+                positionDropdownScrollControls(controls._dropdownContainer, controls);
+            });
+        });
+        dropdownControlsObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    }
+
     function setupDropdownProgressiveList(container, itemsForList, renderRow, batchSize) {
         if (!container) return;
         batchSize = Number(batchSize) || 12;
@@ -7292,11 +7309,19 @@
         container._dropdownScrollControls = top;
         var upButton = top.querySelector('[data-dropdown-scroll-up]');
         var downButton = top.querySelector('[data-dropdown-scroll-down]');
+        var dropdownScrollAmount = function (direction) {
+            var firstRow = container.querySelector('[data-dropdown-progressive-row], article, .purchase-order-product-result');
+            var rowHeight = firstRow ? firstRow.getBoundingClientRect().height : 72;
+            var gap = parseFloat(window.getComputedStyle(container).rowGap) || 8;
+            var amount = Math.max(container.clientHeight * 0.75, (rowHeight + gap) * 3);
+            container.scrollBy({ top: direction * amount, behavior: 'smooth' });
+            showDropdownScrollControls(container);
+        };
         upButton.onclick = function () {
-            container.scrollBy({ top: -Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+            dropdownScrollAmount(-1);
         };
         downButton.onclick = function () {
-            container.scrollBy({ top: Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+            dropdownScrollAmount(1);
         };
         if (!state) {
             state = {};
@@ -7331,12 +7356,11 @@
         for (var i = state.visibleCount; i < nextCount; i++) {
             html.push(state.renderRow(state.items[i], i));
         }
-        var top = container.querySelector('.dropdown-list-scroll-controls');
         var fragment = document.createElement('div');
         fragment.innerHTML = html.join('');
         Array.from(fragment.children).forEach(function (element) {
             element.setAttribute('data-dropdown-progressive-row', '');
-            container.insertBefore(element, top);
+            container.appendChild(element);
         });
         state.visibleCount = nextCount;
         container._dropdownProgressiveState.visibleCount = nextCount;
@@ -7359,11 +7383,18 @@
         container._dropdownScrollControls = controls;
         var up = controls.querySelector('[data-dropdown-scroll-up]');
         var down = controls.querySelector('[data-dropdown-scroll-down]');
+        var scrollPurchaseOrder = function (direction) {
+            var firstRow = container.querySelector('.purchase-order-product-result');
+            var rowHeight = firstRow ? firstRow.getBoundingClientRect().height : 72;
+            var gap = parseFloat(window.getComputedStyle(container).rowGap) || 8;
+            container.scrollBy({ top: direction * Math.max(container.clientHeight * 0.75, (rowHeight + gap) * 3), behavior: 'smooth' });
+            showDropdownScrollControls(container);
+        };
         up.onclick = function () {
-            container.scrollBy({ top: -Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+            scrollPurchaseOrder(-1);
         };
         down.onclick = function () {
-            container.scrollBy({ top: Math.max(120, container.clientHeight * 0.8), behavior: 'smooth' });
+            scrollPurchaseOrder(1);
         };
         if (!container._dropdownScrollListenerAdded) {
             container._dropdownScrollListenerAdded = true;
@@ -13891,12 +13922,14 @@
         dropdown.hidden = !dropdown.hidden;
         this.setAttribute('aria-expanded', String(!dropdown.hidden));
         if (!dropdown.hidden) schedulePurchaseOrderProductVirtualRender();
+        else hideDropdownScrollControls($('purchaseOrderProductResults'));
     });
     document.addEventListener('click', function (event) {
         var picker = document.querySelector('.purchase-order-picker');
         if (picker && picker.contains(event.target)) return;
         $('purchaseOrderPickerDropdown').hidden = true;
         $('purchaseOrderPickerToggle').setAttribute('aria-expanded', 'false');
+        hideDropdownScrollControls($('purchaseOrderProductResults'));
     });
     document.addEventListener('click', function (event) {
         var metadata = $('purchaseOrderMetadata');
@@ -15244,12 +15277,14 @@
         dropdown.hidden = !dropdown.hidden;
         this.setAttribute('aria-expanded', String(!dropdown.hidden));
         if (!dropdown.hidden) renderInvoiceProductChoices();
+        else hideDropdownScrollControls($('invoiceProductChoices'));
     });
     document.addEventListener('click', function (event) {
         var dropdown = $('invoiceProductDropdown');
         if (dropdown.hidden || event.target.closest('.invoice-product-picker')) return;
         dropdown.hidden = true;
         $('invoiceProductDropdownToggle').setAttribute('aria-expanded', 'false');
+        hideDropdownScrollControls($('invoiceProductChoices'));
     });
     $('invoiceProductSearch').addEventListener('input', renderInvoiceProductChoices);
     $('invoiceProductChoices').addEventListener('click', function (event) {
