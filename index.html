@@ -997,23 +997,35 @@
                     </section>
                 </div>
 
-                <details class="purchase-order-metadata" id="purchaseOrderMetadata">
-                    <summary><span>إضافة بيانات اختيارية للطلب</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
-                    <div class="purchase-order-metadata-fields">
-                        <label for="purchaseOrderSupplier">اسم المورد <span>(اختياري)</span>
-                            <input id="purchaseOrderSupplier" type="text" maxlength="120" autocomplete="organization" placeholder="اسم المورد">
-                        </label>
-                        <label for="purchaseOrderNote">إضافة ملاحظة للطلب <span>(اختياري)</span>
-                            <input id="purchaseOrderNote" type="text" maxlength="1000" autocomplete="off" placeholder="أضف ملاحظة للطلب">
-                        </label>
-                    </div>
-                </details>
-                <section class="purchase-order-summary-section" aria-label="القيمة الإجمالية للطلبية">
+                <section class="location-edit-actions is-create bulk-product-actions purchase-order-summary-section" aria-label="القيمة الإجمالية للطلبية">
                     <h3 class="purchase-order-summary-title" id="purchaseOrderSummaryTitle">المجموع المتوقع</h3>
-                    <div class="purchase-order-summary" id="purchaseOrderSummary" aria-live="polite"></div>
-                    <button class="primary-button purchase-order-save-button" id="purchaseOrderSaveButton" type="button" data-modal-save data-modal-save-scope="purchaseOrderComposePanel" disabled><i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ الطلب</button>
-                    <p class="purchase-order-unpriced-warning" id="purchaseOrderUnpricedWarning" role="status" hidden></p>
                     <p class="purchase-order-feedback" id="purchaseOrderFeedback" role="status" aria-live="polite"></p>
+                    <section class="bulk-invoice-details purchase-order-metadata" id="purchaseOrderMetadata" aria-labelledby="purchaseOrderMetadataHeading">
+                        <div class="bulk-invoice-details-content purchase-order-metadata-fields" id="purchaseOrderMetadataContent" hidden>
+                            <label for="purchaseOrderSupplier">اسم المورد <span>(اختياري)</span>
+                                <input id="purchaseOrderSupplier" type="text" maxlength="120" autocomplete="organization" placeholder="اسم المورد">
+                            </label>
+                            <label for="purchaseOrderNote">إضافة ملاحظة للطلب <span>(اختياري)</span>
+                                <input id="purchaseOrderNote" type="text" maxlength="1000" autocomplete="off" placeholder="أضف ملاحظة للطلب">
+                            </label>
+                        </div>
+                        <h3 class="bulk-invoice-details-heading" id="purchaseOrderMetadataHeading">
+                            <button class="invoice-product-dropdown-toggle bulk-invoice-details-toggle" id="purchaseOrderMetadataToggle" type="button" aria-expanded="false" aria-controls="purchaseOrderMetadataContent">
+                                <span>بيانات الطلب</span>
+                                <span class="invoice-product-dropdown-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m7 10 5 5 5-5"></path></svg></span>
+                            </button>
+                        </h3>
+                    </section>
+                    <div class="bulk-invoice-summary purchase-order-summary" id="purchaseOrderSummary" aria-live="polite" role="group" aria-label="ملخص الطلبية">
+                        <div class="bulk-confirmation-counts">
+                            <span>عدد الأصناف والقطع</span>
+                            <strong dir="rtl"><bdi id="purchaseOrderTotalProducts" dir="ltr">0</bdi><span> صنف / </span><bdi id="purchaseOrderTotalPieces" dir="ltr">0</bdi><span> قطعة</span></strong>
+                        </div>
+                        <div class="bulk-confirmation-total-summary"><span>الإجمالي</span><strong id="purchaseOrderTotalPrice">0 $</strong></div>
+                    </div>
+                    <button type="button" class="purchase-order-cancel-button" id="purchaseOrderCancelButton">إلغاء</button>
+                    <button class="primary-button purchase-order-save-button" id="purchaseOrderSaveButton" type="submit" data-modal-save data-modal-save-scope="purchaseOrderComposePanel" disabled><i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ الطلب</button>
+                    <p class="purchase-order-unpriced-warning" id="purchaseOrderUnpricedWarning" role="status" hidden></p>
                 </section>
             </section>
             <section class="purchase-order-panel purchase-order-history-panel" id="purchaseOrderHistoryPanel" role="tabpanel" aria-labelledby="purchaseOrderHistoryTab" hidden>

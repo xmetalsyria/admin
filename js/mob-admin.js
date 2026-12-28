@@ -6401,6 +6401,7 @@
         });
         var saveButtons = Array.from(dialog.querySelectorAll('[data-modal-save]'));
         saveButtons.forEach(function (button) {
+            if (button.closest('.purchase-order-summary-section')) return;
             if (!modalSaveOwnerVisible(button, dialog)) return;
             if (!footer) {
                 footer = document.createElement('div');
@@ -10969,6 +10970,14 @@
             : 'اختر المنتجات المسجلة';
     }
 
+    function setPurchaseOrderMetadataOpen(open) {
+        var content = $('purchaseOrderMetadataContent');
+        var toggle = $('purchaseOrderMetadataToggle');
+        if (!content || !toggle) return;
+        content.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+    }
+
     function renderPurchaseOrderSummary() {
         var summary;
         try {
@@ -10984,10 +10993,9 @@
             return purchaseOrderFormatAmount(value, purchaseOrderExchangeRate, purchaseOrderSecondaryCurrencyName);
         };
         var total = summary.pricingComplete ? amount(summary.knownTotal) : 'أكمل أسعار الأصناف';
-        var html =
-            '<div class="purchase-order-summary-total"><span>القيمة الإجمالية</span><strong>' +
-            esc(total) + '</strong></div>';
-        $('purchaseOrderSummary').innerHTML = html;
+        $('purchaseOrderTotalProducts').textContent = money(summary.itemCount);
+        $('purchaseOrderTotalPieces').textContent = money(summary.quantity);
+        $('purchaseOrderTotalPrice').textContent = total;
         $('purchaseOrderUnpricedWarning').hidden = summary.pricingComplete || !summary.itemCount;
         $('purchaseOrderUnpricedWarning').textContent = summary.pricingComplete
             ? ''
@@ -11286,7 +11294,7 @@
             $('purchaseOrderSaveButton').disabled = true;
             $('purchaseOrderSupplier').value = '';
             $('purchaseOrderNote').value = '';
-            $('purchaseOrderMetadata').open = false;
+            setPurchaseOrderMetadataOpen(false);
             $('purchaseOrderProductSearch').value = '';
             $('purchaseOrderPickerDropdown').hidden = true;
             $('purchaseOrderPickerToggle').setAttribute('aria-expanded', 'false');
@@ -11470,7 +11478,7 @@
         $('purchaseOrderSaveButton').disabled = true;
         $('purchaseOrderSupplier').value = purchaseOrderSupplierName;
         $('purchaseOrderNote').value = purchaseOrderNote;
-        $('purchaseOrderMetadata').open = Boolean(purchaseOrderSupplierName || purchaseOrderNote);
+        setPurchaseOrderMetadataOpen(Boolean(purchaseOrderSupplierName || purchaseOrderNote));
         $('purchaseOrderProductSearch').value = '';
         $('purchaseOrderPickerDropdown').hidden = true;
         $('purchaseOrderPickerToggle').setAttribute('aria-expanded', 'false');
@@ -13710,8 +13718,9 @@
     });
     document.addEventListener('click', function (event) {
         var metadata = $('purchaseOrderMetadata');
-        if (!metadata.open || metadata.contains(event.target)) return;
-        metadata.open = false;
+        var content = $('purchaseOrderMetadataContent');
+        if (!content || content.hidden || metadata.contains(event.target)) return;
+        setPurchaseOrderMetadataOpen(false);
     });
     $('purchaseOrderSortToggle').addEventListener('click', function (event) {
         event.stopPropagation();
@@ -13738,6 +13747,9 @@
         });
     });
     $('purchaseOrderAddUnregistered').addEventListener('click', addUnregisteredProductToPurchaseOrder);
+    $('purchaseOrderMetadataToggle').addEventListener('click', function () {
+        setPurchaseOrderMetadataOpen($('purchaseOrderMetadataContent').hidden);
+    });
     $('purchaseOrderSupplier').addEventListener('input', function () {
         purchaseOrderSupplierName = String(this.value || '').trim();
         markPurchaseOrderDirty();
@@ -13771,6 +13783,9 @@
         });
     });
     $('purchaseOrderSaveButton').addEventListener('click', savePurchaseOrder);
+    $('purchaseOrderCancelButton').addEventListener('click', function () {
+        closeModal('purchaseOrderModal');
+    });
     $('purchaseOrderPreviewOptions').addEventListener('change', function (event) {
         var checkbox = event.target.closest('input[type="checkbox"]');
         if (!checkbox || checkbox.disabled) return;
