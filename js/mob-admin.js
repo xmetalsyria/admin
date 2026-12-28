@@ -4535,7 +4535,7 @@
             backdrop.innerHTML =
                 '<section class="modal standardized-modal-window bulk-product-confirmation-modal" role="dialog" aria-modal="true" aria-labelledby="bulkProductConfirmationTitle">' +
                 '<header class="modal-dialog-header bulk-product-confirmation-header"><div class="modal-dialog-title-group"><h2 id="bulkProductConfirmationTitle" class="modal-dialog-title">تأكيد إضافة المنتجات</h2></div><button type="button" class="modal-standard-close bulk-product-confirmation-close" id="bulkProductConfirmationClose" aria-label="العودة">×</button></header>' +
-                '<div class="bulk-product-confirmation-scroll"><div class="bulk-product-confirmation-table-wrap"><table class="bulk-product-confirmation-table"><thead><tr><th>الرقم</th><th>الاسم</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody id="bulkProductConfirmationBody"></tbody></table></div></div>' +
+                '<div class="bulk-product-confirmation-scroll"><div class="bulk-product-confirmation-table-wrap"><table class="bulk-product-confirmation-table"><thead><tr><th>م</th><th>الاسم</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody id="bulkProductConfirmationBody"></tbody></table></div></div>' +
                 '<footer class="bulk-product-confirmation-actions">' +
                 '<div class="bulk-product-confirmation-summary" id="bulkProductConfirmationSummary"></div>' +
                 '<button type="button" class="bulk-product-confirmation-back" id="bulkProductConfirmationBack">العودة</button>' +

@@ -603,8 +603,8 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 }
 .bulk-product-confirmation-table tr:last-child td { border-bottom: 0; }
 .bulk-product-confirmation-table td:first-child,
-.bulk-product-confirmation-table th:first-child { border-left: 0; }
-.bulk-confirmation-name { text-align: right !important; }
+.bulk-product-confirmation-table th:first-child { border-left: 1px solid var(--line); }
+.bulk-confirmation-name { text-align: center !important; }
 .bulk-confirmation-unit,
 .bulk-confirmation-total { direction: ltr; font-variant-numeric: tabular-nums; }
 .bulk-confirmation-currency {

@@ -235,7 +235,7 @@ function createServiceWorkerHarness(options = {}) {
         dispatch,
         setOffline(value) { offline = value; },
         installCacheName() {
-            return 'idara-mob-admin-sall-8001c-v661-install-' + installId.toString(16).repeat(4);
+            return 'idara-mob-admin-sall-8001c-v663-install-' + installId.toString(16).repeat(4);
         },
         async activeCacheName() {
             const metadata = await cacheFor(metadataCacheName).match(activeCacheKey);
@@ -336,7 +336,7 @@ test('a same-version failed install removes only its staging cache and leaves th
         failedWorker.installCacheName().split('-install-')[0],
         activeCacheName.split('-install-')[0]
     );
-    assert.ok(failedWorker.installCacheName().startsWith('idara-mob-admin-sall-8001c-v661-install-'));
+    assert.ok(failedWorker.installCacheName().startsWith('idara-mob-admin-sall-8001c-v663-install-'));
     assert.deepEqual(failedWorker.deletedCaches, [failedWorker.installCacheName()]);
     assert.ok(cacheStores.has(activeCacheName));
     assert.deepEqual(cacheStores.get(activeCacheName), activeCacheEntries);
