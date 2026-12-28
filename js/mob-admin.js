@@ -7275,6 +7275,17 @@
         if (controls) controls.classList.remove('show');
     }
 
+    function bindDropdownScrollControlEvents(container, controls) {
+        if (!container || !controls) return;
+        var stopOutsideClick = function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        };
+        controls.addEventListener('pointerdown', stopOutsideClick);
+        controls.addEventListener('mousedown', stopOutsideClick);
+        controls.addEventListener('click', stopOutsideClick);
+    }
+
     document.addEventListener('scroll', function (event) {
         document.querySelectorAll('.dropdown-list-scroll-controls').forEach(function (controls) {
             positionDropdownScrollControls(controls._dropdownContainer, controls);
@@ -7307,21 +7318,39 @@
         }
         top._dropdownContainer = container;
         container._dropdownScrollControls = top;
+        bindDropdownScrollControlEvents(container, top);
         var upButton = top.querySelector('[data-dropdown-scroll-up]');
         var downButton = top.querySelector('[data-dropdown-scroll-down]');
-        var dropdownScrollAmount = function (direction) {
-            var firstRow = container.querySelector('[data-dropdown-progressive-row], article, .purchase-order-product-result');
-            var rowHeight = firstRow ? firstRow.getBoundingClientRect().height : 72;
-            var gap = parseFloat(window.getComputedStyle(container).rowGap) || 8;
-            var amount = Math.max(container.clientHeight * 0.75, (rowHeight + gap) * 3);
-            container.scrollBy({ top: direction * amount, behavior: 'smooth' });
+        var scrollDropdown = function (toBottom) {
+            if (toBottom) {
+                var progressive = container._dropdownProgressiveState;
+                var reachBottom = function () {
+                    if (progressive && progressive.visibleCount < progressive.items.length) {
+                        progressive.batchSize = 12;
+                        appendDropdownProgressiveBatch(container, progressive);
+                    }
+                    container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+                    if (progressive && progressive.visibleCount < progressive.items.length) {
+                        container._dropdownReachBottomFrame = window.requestAnimationFrame(reachBottom);
+                    }
+                };
+                window.cancelAnimationFrame(container._dropdownReachBottomFrame || 0);
+                reachBottom();
+            } else {
+                window.cancelAnimationFrame(container._dropdownReachBottomFrame || 0);
+                container.scrollTo({ top: 0, behavior: 'auto' });
+            }
             showDropdownScrollControls(container);
         };
-        upButton.onclick = function () {
-            dropdownScrollAmount(-1);
+        upButton.onclick = function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            scrollDropdown(false);
         };
-        downButton.onclick = function () {
-            dropdownScrollAmount(1);
+        downButton.onclick = function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            scrollDropdown(true);
         };
         if (!state) {
             state = {};
@@ -7381,20 +7410,25 @@
         }
         controls._dropdownContainer = container;
         container._dropdownScrollControls = controls;
+        bindDropdownScrollControlEvents(container, controls);
         var up = controls.querySelector('[data-dropdown-scroll-up]');
         var down = controls.querySelector('[data-dropdown-scroll-down]');
-        var scrollPurchaseOrder = function (direction) {
-            var firstRow = container.querySelector('.purchase-order-product-result');
-            var rowHeight = firstRow ? firstRow.getBoundingClientRect().height : 72;
-            var gap = parseFloat(window.getComputedStyle(container).rowGap) || 8;
-            container.scrollBy({ top: direction * Math.max(container.clientHeight * 0.75, (rowHeight + gap) * 3), behavior: 'smooth' });
+        var scrollPurchaseOrder = function (toBottom) {
+            container.scrollTo({
+                top: toBottom ? container.scrollHeight : 0,
+                behavior: 'auto'
+            });
             showDropdownScrollControls(container);
         };
-        up.onclick = function () {
-            scrollPurchaseOrder(-1);
+        up.onclick = function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            scrollPurchaseOrder(false);
         };
-        down.onclick = function () {
-            scrollPurchaseOrder(1);
+        down.onclick = function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            scrollPurchaseOrder(true);
         };
         if (!container._dropdownScrollListenerAdded) {
             container._dropdownScrollListenerAdded = true;
@@ -13926,6 +13960,7 @@
     });
     document.addEventListener('click', function (event) {
         var picker = document.querySelector('.purchase-order-picker');
+        if (event.target.closest('.dropdown-list-scroll-controls')) return;
         if (picker && picker.contains(event.target)) return;
         $('purchaseOrderPickerDropdown').hidden = true;
         $('purchaseOrderPickerToggle').setAttribute('aria-expanded', 'false');
@@ -15281,6 +15316,7 @@
     });
     document.addEventListener('click', function (event) {
         var dropdown = $('invoiceProductDropdown');
+        if (event.target.closest('.dropdown-list-scroll-controls')) return;
         if (dropdown.hidden || event.target.closest('.invoice-product-picker')) return;
         dropdown.hidden = true;
         $('invoiceProductDropdownToggle').setAttribute('aria-expanded', 'false');
