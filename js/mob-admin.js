@@ -7233,6 +7233,25 @@
         toggle.title = 'التبديل إلى ' + nextPriceLabel;
     }
 
+    function showDropdownScrollControls(container) {
+        if (!container) return;
+        var controls = container.querySelector('.dropdown-list-scroll-controls');
+        if (!controls) return;
+        controls.classList.add('show');
+        clearTimeout(container._dropdownScrollControlsTimer);
+        container._dropdownScrollControlsTimer = setTimeout(function () {
+            controls.classList.remove('show');
+        }, 2000);
+    }
+
+    function hideDropdownScrollControls(container) {
+        if (!container) return;
+        clearTimeout(container._dropdownScrollControlsTimer);
+        container._dropdownScrollControlsTimer = null;
+        var controls = container.querySelector('.dropdown-list-scroll-controls');
+        if (controls) controls.classList.remove('show');
+    }
+
     function setupDropdownProgressiveList(container, itemsForList, renderRow, batchSize) {
         if (!container) return;
         batchSize = Number(batchSize) || 12;
@@ -7259,6 +7278,7 @@
             container.addEventListener('scroll', function () {
                 var current = container._dropdownProgressiveState;
                 if (!current) return;
+                showDropdownScrollControls(container);
                 if (container.scrollTop + container.clientHeight >= container.scrollHeight - 40) {
                     appendDropdownProgressiveBatch(container, current);
                 }
@@ -7318,6 +7338,7 @@
         if (!container._dropdownScrollListenerAdded) {
             container._dropdownScrollListenerAdded = true;
             container.addEventListener('scroll', function () {
+                showDropdownScrollControls(container);
                 updateDropdownScrollButtons(container);
             }, { passive: true });
         }

@@ -1026,15 +1026,23 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 .invoice-product-added-count { grid-column: 1 / -1; min-width: 0; color: var(--muted); font-size: .58rem; font-weight: 700; line-height: 1.35; text-align: center; }
 .dropdown-list-scroll-controls {
     position: absolute;
-    right: 6px;
-    bottom: 8px;
+    inset: 0;
     z-index: 8;
-    display: grid;
-    gap: 4px;
+    display: block;
+    opacity: 0;
+    visibility: hidden;
     pointer-events: none;
+    transition: opacity .18s ease, visibility 0s linear .18s;
+}
+.dropdown-list-scroll-controls.show {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
 }
 .dropdown-list-scroll-controls button {
     display: grid;
+    position: absolute;
+    bottom: 8px;
     width: 34px;
     height: 34px;
     min-height: 34px;
@@ -1051,6 +1059,18 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
     box-shadow: 0 4px 12px rgba(15, 23, 42, .18);
     backdrop-filter: blur(8px);
     pointer-events: auto;
+}
+.dropdown-list-scroll-controls [data-dropdown-scroll-up] {
+    right: 6px;
+    background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #3b82f6 100%);
+    border: 0;
+    color: #fff;
+}
+.dropdown-list-scroll-controls [data-dropdown-scroll-down] {
+    left: 6px;
+    background: rgba(15, 23, 42, .88);
+    border: 0;
+    color: #fff;
 }
 .dropdown-list-scroll-controls button:disabled {
     opacity: .38;
