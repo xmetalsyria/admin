@@ -8,6 +8,7 @@
     var OFFLINE_GUEST_UID_KEY = 'idaraOfflineGuestUid:' + String(window.firebaseProjectId || 'idara');
     var OFFLINE_GUEST_CREATED_AT_KEY = 'idaraOfflineGuestCreatedAt:' + String(window.firebaseProjectId || 'idara');
     var INVENTORY_COUNT_HANDOFF_KEY = 'xmetalInventoryCountSession:' + String(window.firebaseProjectId || 'idara');
+    var SALES_REPORTS_HANDOFF_KEY = 'xmetalSalesReportsSession:' + String(window.firebaseProjectId || 'idara');
     var pendingSyncRevisionIncrements = Object.create(null);
     var syncVersions = Object.create(null);
     var syncMetadataInitialized = false;
@@ -14015,7 +14016,29 @@
         }
         window.location.assign('inventory-count.html');
     });
-    $('inventoryDashboardButton').addEventListener('click', openInventoryDashboard);
+    $('inventoryDashboardButton').addEventListener('click', function () {
+        var user = auth && auth.currentUser ? auth.currentUser : null;
+        if (!user || !user.uid) {
+            notify('تعذر استعادة جلسة التطبيق. ارجع إلى تسجيل الدخول أو الدخول كضيف ثم حاول مجددًا.');
+            return;
+        }
+        var isGuest = Boolean(user.isAnonymous);
+        var handoff = {
+            uid: String(user.uid),
+            accountType: isGuest ? 'guest' : 'registered',
+            offlineGuest: Boolean(offlineGuestUser && offlineGuestUser.uid === user.uid),
+            creationTime: user.metadata && user.metadata.creationTime ? user.metadata.creationTime : null,
+            requiresGuestCreationTime: Boolean(user.requiresGuestCreationTime)
+        };
+        try {
+            window.sessionStorage.setItem(SALES_REPORTS_HANDOFF_KEY, JSON.stringify(handoff));
+        } catch (error) {
+            console.error('Unable to pass the active app session to reports:', error);
+            notify('تعذر تمرير جلسة التطبيق إلى صفحة التحليلات.');
+            return;
+        }
+        window.location.assign('reports.html');
+    });
     $('purchaseOrderButton').addEventListener('click', openPurchaseOrder);
     $('purchaseOrderComposeTab').addEventListener('click', function () { setPurchaseOrderTab('compose'); });
     $('purchaseOrderHistoryTab').addEventListener('click', function () { setPurchaseOrderTab('history'); });

@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v697';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v701';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -19,13 +19,17 @@ const APP_SHELL = [
     './',
     './index.html',
     './inventory-count.html',
+    './reports.html',
     './manifest.json',
     ...EXTERNAL_APP_SHELL,
     './css/mob-admin.css?v=bulk-confirmation-header-match-11',
     './css/mob-admin.css?v=dropdown-arrows-v10',
+    './css/mob-admin.css?v=reports-shell-1',
     './css/inventory-count.css?v=inventory-count-fast-feedback-2',
+    './css/reports.css?v=reports-dashboard-pro-3',
     './css/balance-verification.css?v=help-removal-1',
     './js/mob-admin-helpers.js?v=rack-number-normalization-1',
+    './js/mob-admin-helpers.js?v=reports-profit-helpers-1',
     './js/inventory-count-helpers.js?v=inventory-count-filters-2',
     './js/user-backup-helpers.js?v=backup-initial-reminder-1',
     './js/pricingHelpers.js?v=pricing-helper-cleanup-1',
@@ -35,9 +39,12 @@ const APP_SHELL = [
     './js/mob-admin.js?v=bulk-confirmation-header-match-11',
     './js/mob-admin.js?v=dropdown-arrows-v10',
     './js/inventory-count.js?v=inventory-count-fast-feedback-4',
+    './js/reports-helpers.js?v=reports-helpers-2',
+    './js/reports.js?v=reports-dashboard-pro-4',
     './js/balance-verification.js?v=help-removal-1',
     './js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1',
     './js/guest-local-store.js?v=guest-inventory-sessions-1',
+    './js/guest-local-store.js?v=reports-guest-store-1',
     './js/local-image-lifecycle.js?v=local-image-lifecycle-1',
     './js/firestore-online-writes.js?v=account-gate-removal-1',
     './fonts/Cairo-Regular.woff2',
