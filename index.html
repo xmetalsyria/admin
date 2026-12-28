@@ -534,7 +534,17 @@
                     </div>
                 </section>
                 <p class="form-error" id="invoiceSaleError" role="alert"></p>
-                <div class="invoice-sale-actions"><button class="primary-button" id="continueInvoiceSetup" type="button">متابعة تجهيز الفاتورة</button></div>
+                <div class="invoice-sale-actions">
+                    <div class="bulk-invoice-summary" role="group" aria-label="ملخص الفاتورة">
+                        <div class="bulk-confirmation-counts">
+                            <span>عدد الأصناف والقطع</span>
+                            <strong dir="rtl"><bdi id="invoiceSaleTotalProducts" dir="ltr">0</bdi><span> صنف / </span><bdi id="invoiceSaleTotalPieces" dir="ltr">0</bdi><span> قطعة</span></strong>
+                        </div>
+                        <div class="bulk-confirmation-total-summary"><span>الإجمالي</span><strong id="invoiceSaleTotalPrice">0 $</strong></div>
+                    </div>
+                    <button type="button" id="invoiceSaleCancel">إلغاء</button>
+                    <button class="primary-button" id="continueInvoiceSetup" type="button">متابعة تجهيز الفاتورة</button>
+                </div>
             </form>
         </section>
     </div>

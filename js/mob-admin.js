@@ -7480,6 +7480,7 @@
     function renderInvoiceLines() {
         var container = $('invoiceSaleLines');
         if (!container) return;
+        renderInvoicePreparationSummary();
         if (!invoiceDraftLines.length) {
             container.innerHTML = '<p class="invoice-lines-empty">أضف منتجًا واحدًا على الأقل إلى الفاتورة.</p>';
             refreshInvoiceLineValidation();
@@ -7532,6 +7533,16 @@
         }).join('');
         refreshInvoiceLineValidation();
         renderInvoicePreview();
+    }
+
+    function renderInvoicePreparationSummary() {
+        var previewData = invoicePreviewData();
+        var productsElement = $('invoiceSaleTotalProducts');
+        var piecesElement = $('invoiceSaleTotalPieces');
+        var totalElement = $('invoiceSaleTotalPrice');
+        if (productsElement) productsElement.textContent = money(previewData.invoiceItems.length);
+        if (piecesElement) piecesElement.textContent = money(previewData.quantity);
+        if (totalElement) totalElement.textContent = formatInvoicePrice(previewData.grossAmount, previewData);
     }
 
     function invoicePreviewLines() {
@@ -15003,6 +15014,9 @@
         continueInvoiceSetup();
     });
     $('continueInvoiceSetup').addEventListener('click', continueInvoiceSetup);
+    $('invoiceSaleCancel').addEventListener('click', function () {
+        closeModal('invoiceSaleModal');
+    });
     $('backToInvoicePreparation').addEventListener('click', backToInvoicePreparation);
     $('previewInvoiceButton').addEventListener('click', openInvoicePreview);
     $('backFromInvoiceExportPreview').addEventListener('click', function () {
@@ -15083,6 +15097,7 @@
         refreshInvoiceLineValidation();
         renderInvoiceProductChoices();
         renderInvoicePreview();
+        renderInvoicePreparationSummary();
     });
     $('invoiceSaleLines').addEventListener('click', function (event) {
         var lineToggle = event.target.closest('[data-toggle-invoice-line]');

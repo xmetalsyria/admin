@@ -1160,6 +1160,38 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 .invoice-sale-record .record-actions button:disabled { opacity: .6; cursor: wait; }
 #invoiceSaleModal.modal-backdrop { align-items: stretch; padding: 0; }
 #invoiceSaleModal .invoice-sale-actions { margin-bottom: -14px; }
+.invoice-sale-actions {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 13px -18px -18px;
+    padding: 12px 18px max(14px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: 0 -8px 18px rgba(0, 0, 0, .12);
+}
+.invoice-sale-actions > .bulk-invoice-summary { grid-column: 1 / -1; }
+.invoice-sale-actions button {
+    height: 43px;
+    min-height: 43px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: .8rem;
+    font-weight: 800;
+}
+.invoice-sale-actions button.primary-button {
+    border: 0;
+    background: var(--blue);
+    color: #fff;
+}
+@media (max-width: 640px) {
+    .invoice-sale-actions { margin: 13px -8px -14px; padding-inline: 8px; }
+}
 .invoice-sale-modal { display: flex; flex-direction: column; width: min(100%, 680px); height: 100%; max-height: 100%; margin: 0 auto; overflow: hidden; border-radius: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .invoice-sale-modal form { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 12px; overflow: hidden; }
 .invoice-sale-products { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
