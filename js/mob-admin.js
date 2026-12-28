@@ -308,6 +308,12 @@
         dialog.dataset.standardizedModalHeader = 'true';
     }
 
+    function standardizeAllModalDialogs() {
+        document.querySelectorAll('[role="dialog"], dialog').forEach(standardizeModalDialog);
+    }
+
+    standardizeAllModalDialogs();
+
     document.querySelectorAll('[role="dialog"][aria-labelledby], dialog[aria-labelledby]').forEach(standardizeModalDialog);
 
     function focusWithoutKeyboard(element) {
@@ -977,10 +983,14 @@
         var primaryAmount = Number(value) || 0;
         var mode = secondaryCurrencyEnabled() ? displayMode || currency.defaultPriceDisplayCurrency : 'primary';
         var secondaryAmount = primaryAmount * currency.exchangeRate;
-        if (mode === 'secondary') return esc(secondaryCurrencyName() + ' ' + secondaryPrice(secondaryAmount));
+        if (mode === 'secondary') {
+            return '<span class="secondary-currency-amount" dir="ltr"><bdi dir="auto">' +
+                esc(secondaryCurrencyName()) + '</bdi><bdi dir="ltr">' +
+                esc(secondaryPrice(secondaryAmount)) + '</bdi></span>';
+        }
         var primaryDisplay = primarySymbolAfterAmount
             ? price(primaryAmount) + ' $'
-            : '$ ' + price(primaryAmount);
+            : price(primaryAmount) + ' $';
         var primaryDirection = primarySymbolAfterAmount ? 'rtl' : 'ltr';
         if (mode === 'both') {
             return '<span class="product-purchase-price-pair" dir="rtl"><bdi dir="' + primaryDirection + '">' + esc(primaryDisplay) + '</bdi><span aria-hidden="true">/</span><span class="product-purchase-price-secondary" dir="ltr"><bdi dir="auto">' + esc(secondaryCurrencyName()) + '</bdi><bdi dir="ltr">' + esc(secondaryPrice(secondaryAmount)) + '</bdi></span></span>';
@@ -2515,7 +2525,9 @@
             : field === 'salePrice' ? 'saleCurrency' : 'secondSaleCurrency';
         var mode = effectiveCurrencyMode(draft[currencyField]);
         var counterpart = mode === 'secondary' ? primary(amount) : secondary(amount);
-        preview.textContent = '≈ ' + (mode === 'secondary' ? price(counterpart) : secondaryPrice(counterpart)) + ' ' + (mode === 'secondary' ? '$' : secondaryCurrencyName());
+        preview.textContent = '≈ ' + (mode === 'secondary'
+            ? price(counterpart) + ' $'
+            : secondaryPrice(counterpart) + ' ' + secondaryCurrencyName());
         preview.hidden = false;
     }
 
@@ -2526,7 +2538,10 @@
         var secondPricePrimary = secondSalePrice({ salePrice: salePricePrimary });
         var mode = effectiveCurrencyMode(draft.secondSaleCurrency || defaultCurrencyMode('sale'));
         var amount = secondPricePrimary === null ? null : saleValueFromPrimary(secondPricePrimary, mode);
-        preview.textContent = amount === null || !Number.isFinite(amount) ? '—' : money(amount) + ' ' + currencyLabel(mode);
+        preview.textContent = amount === null || !Number.isFinite(amount) ? '—'
+            : mode === 'secondary'
+                ? money(amount) + ' ' + secondaryCurrencyName()
+                : money(amount) + ' ' + currencyLabel(mode);
     }
 
     function bulkProductRowErrorMessage(draft) {
@@ -2566,6 +2581,16 @@
         });
     }
 
+    function formatBulkConfirmationCurrency(amount, currencyName) {
+        var numeric = Number(amount);
+        var formatted = Number.isFinite(numeric) ? money(numeric) : '—';
+        var name = String(currencyName || '$');
+        if (name === '$') {
+            return '<span class="bulk-confirmation-currency" dir="ltr"><bdi dir="ltr">$</bdi><bdi dir="ltr">' + esc(formatted) + '</bdi></span>';
+        }
+        return '<span class="bulk-confirmation-currency" dir="ltr"><bdi dir="auto">' + esc(name) + '</bdi><bdi dir="ltr">' + esc(formatted) + '</bdi></span>';
+    }
+
     function updateBulkInvoiceSummary(modal) {
         var productCount = modal.querySelector('#bulkInvoiceTotalProducts');
         var pieceCount = modal.querySelector('#bulkInvoiceTotalPieces');
@@ -2595,11 +2620,10 @@
         });
         productCount.textContent = money(drafts.length);
         pieceCount.textContent = validPieces ? money(totalPieces) : '—';
-        var formattedTotalPrice = price(totalPurchasePrimary) + ' $';
-        if (secondaryCurrencyEnabled()) {
-            formattedTotalPrice += ' / ' + secondaryPrice(totalPurchasePrimary * currency.exchangeRate) + ' ' + secondaryCurrencyName();
-        }
-        totalPrice.textContent = validPrice ? formattedTotalPrice : '—';
+        var prepared = prepareBulkProductEntries(modal);
+        totalPrice.innerHTML = validPrice && !prepared.error
+            ? formatBulkConfirmationCurrency(prepared.totalPurchaseAmount, prepared.currencyNameAtEntry)
+            : '—';
     }
 
     function updateBulkRegisteredProductToggle(modal) {
@@ -2607,6 +2631,12 @@
         if (!label) return;
         var count = bulkProductDrafts.filter(function (draft) { return draft.isRegistered; }).length;
         label.textContent = count ? 'إضافة منتجات مسجلة · المحدد: ' + count : 'إضافة منتجات مسجلة';
+        var picker = modal.querySelector('.bulk-registered-product-picker');
+        var dropdown = modal.querySelector('#bulkRegisteredProductDropdown');
+        var stickyActions = modal.querySelector('.bulk-product-sticky-actions');
+        var isOpen = Boolean(dropdown && !dropdown.hidden);
+        if (picker) picker.classList.toggle('is-open', isOpen);
+        if (stickyActions) stickyActions.classList.toggle('is-registered-picker-open', isOpen);
     }
 
     function renderBulkRegisteredProductChoices(modal) {
@@ -2640,19 +2670,36 @@
             var totalAfter = addedQuantity === null ? null : stock + addedQuantity;
             var name = String(item.name || 'منتج');
             var added = Boolean(registeredDraft);
-            return '<div class="purchase-order-product-result bulk-registered-product-result' +
-                (stock <= 0 ? ' is-out-of-stock' : '') + (added ? ' is-added' : '') + '">' +
-                '<div><strong>' + esc(name) + '</strong><small>سعر الشراء: ' + formatCurrentPriceInline(item.purchasePrice, true) +
-                '</small><small>الكمية المتوفرة قبل: ' + esc(money(stock)) +
+            var purchasePrice = number(item.purchasePrice);
+            var salePrice = number(item.salePrice);
+            var extraSalePrice = secondSalePrice(item);
+            var extraSaleName = String(currency.secondSalePriceName || 'سعر إضافي').trim() || 'سعر إضافي';
+            var extraSaleLabel = /^سعر(?:\s+البيع)?/.test(extraSaleName)
+                ? extraSaleName
+                : 'سعر البيع ' + extraSaleName;
+            var canDecrease = addedQuantity > 0;
+            return '<article class="invoice-product-choice bulk-registered-product-result bulk-registered-product-choice' +
+                (stock <= 0 ? ' is-out-of-stock' : '') + (added ? ' is-added selected' : '') + '">' +
+                '<div class="invoice-product-choice-info"><strong class="invoice-product-choice-name">' + esc(name) +
+                '</strong><small class="invoice-product-purchase-price">سعر الشراء: ' +
+                (purchasePrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(purchasePrice)) +
+                '</small><small class="invoice-product-sale-price">سعر البيع الأساسي: ' +
+                (salePrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(salePrice)) +
+                '</small>' + (currency.secondSalePriceEnabled
+                    ? '<small class="invoice-product-extra-sale-price">' + esc(extraSaleLabel) + ': ' +
+                        (extraSalePrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(extraSalePrice)) +
+                        '</small>'
+                    : '') +
+                '<small>الكمية المتوفرة قبل: ' + esc(money(stock)) +
                 '</small><small>الكمية الإجمالية بعد: ' + esc(totalAfter === null ? '—' : money(totalAfter)) +
-                '</small></div><button type="button" class="bulk-registered-product-add' + (added ? ' is-added' : '') +
-                '" data-add-bulk-registered-product="' + esc(itemId) + '" aria-label="' +
-                (added
-                    ? 'أضف وحدة أخرى من ' + esc(name) + '؛ الكمية المضافة حاليًا ' + esc(addedQuantity === null ? '—' : money(addedQuantity))
-                    : 'أضف وحدة واحدة من ' + esc(name)) +
-                '">' + (added
-                    ? 'مضاف +' + (addedQuantity === null ? '—' : money(addedQuantity))
-                    : 'إضافة +1') + '</button></div>';
+                '</small></div><div class="invoice-product-choice-actions bulk-registered-product-actions">' +
+                '<button type="button" class="invoice-product-quantity-button invoice-product-remove bulk-registered-product-remove' +
+                '" data-remove-bulk-registered-product="' + esc(itemId) + '" aria-label="إنقاص الكمية المضافة من ' +
+                esc(name) + '"' + (canDecrease ? '' : ' disabled') + '>−</button>' +
+                '<button type="button" class="invoice-product-quantity-button invoice-product-add bulk-registered-product-add' +
+                '" data-add-bulk-registered-product="' + esc(itemId) + '" aria-label="زيادة الكمية المضافة من ' +
+                esc(name) + '">+</button><small class="invoice-product-added-count">الكمية المضافة: ' +
+                esc(money(addedQuantity === null ? 0 : addedQuantity)) + '</small></div></article>';
         }).join('');
     }
 
@@ -2750,7 +2797,10 @@
         var mode = effectiveCurrencyMode(draft.secondSaleCurrency || defaultCurrencyMode('sale'));
         var salePricePrimary = bulkDraftPricePrimary(draft, 'salePrice');
         var amount = secondSalePrice({ salePrice: salePricePrimary });
-        var displayedAmount = amount === null || !Number.isFinite(amount) ? '—' : money(saleValueFromPrimary(amount, mode)) + ' ' + currencyLabel(mode);
+        var displayedAmount = amount === null || !Number.isFinite(amount) ? '—'
+            : mode === 'secondary'
+                ? money(saleValueFromPrimary(amount, mode)) + ' ' + secondaryCurrencyName()
+                : money(saleValueFromPrimary(amount, mode)) + ' ' + currencyLabel(mode);
         return '<div class="bulk-product-second-sale-preview-field"><span class="bulk-product-field-heading"><span class="bulk-product-second-sale-label">' + label + '</span><span class="bulk-product-currency">' + esc(currencyLabel(mode)) + '</span></span><output data-bulk-second-sale-preview>' + esc(displayedAmount) + '</output></div>';
     }
 
@@ -2775,12 +2825,20 @@
     function updateBulkProductRowSummary(row, draft, index) {
         var name = row.querySelector('[data-bulk-product-summary-name]');
         var quantity = row.querySelector('[data-bulk-product-summary-quantity]');
+        var purchasePrice = row.querySelector('[data-bulk-product-summary-purchase-price]');
         var quantityValue = bulkDraftNumber(draft, 'quantity');
+        var purchasePricePrimary = bulkDraftPricePrimary(draft, 'purchasePrice');
         if (name) name.textContent = String(draft.name || '').trim() || 'منتج ' + (index + 1);
         if (quantity) {
             quantity.textContent = quantityValue === null
                 ? String(draft.quantity || '').trim() || '—'
                 : money(quantityValue);
+        }
+        if (purchasePrice) {
+            purchasePrice.innerHTML = 'سعر الشراء: ' +
+                (purchasePricePrimary === null
+                    ? '—'
+                    : formatCurrentPriceInline(purchasePricePrimary, true));
         }
         var toggle = row.querySelector('[data-toggle-bulk-product]');
         if (toggle) {
@@ -2812,31 +2870,32 @@
             var quantityField = currency.secondSalePriceEnabled
                 ? '<div class="bulk-product-quantity-price-row">' + bulkProductSecondSalePriceFieldMarkup(draft) +
                     (draft.isRegistered ? registeredQuantityField : unregisteredQuantityField) + '</div>'
-                : draft.isRegistered ? registeredQuantityField : unregisteredQuantityField;
-            var noteField = draft.isRegistered ? '' :
-                '<label class="bulk-product-note-field" for="bulkProductNote-' + productId + '"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductNote-' + productId + '" type="text" maxlength="40" autocomplete="off" enterkeyhint="next" data-bulk-product-field="note" data-bulk-product-id="' + productId + '" value="' + esc(draft.note || '') + '" placeholder="ملاحظة اختيارية للمنتج"></label>';
+                : (draft.isRegistered ? registeredQuantityField : unregisteredQuantityField);
             return '<article class="bulk-product-row' + (expanded ? ' is-expanded' : '') + (hasBelowCost ? ' has-below-cost' : '') + (conflict ? ' has-product-conflict' : '') + (draft.isRegistered ? ' is-registered' : '') + '" data-bulk-product-row="' + productId + '" aria-labelledby="bulkProductTitle-' + productId + '">' +
                 '<div class="purchase-order-line-summary bulk-product-line-summary"><button class="purchase-order-line-toggle bulk-product-line-toggle" type="button" data-toggle-bulk-product="' + productId +
                 '" data-product-name="' + esc(productName) + '" aria-expanded="' + String(expanded) + '" aria-controls="' + detailsId + '" aria-label="' +
                 (expanded ? 'طي تفاصيل ' : 'فتح تفاصيل ') + esc(productName) + '">' +
-                '<span class="purchase-order-line-summary-name" id="bulkProductTitle-' + productId + '" data-bulk-product-summary-name>' + esc(productName) + '</span>' +
-                '<span class="purchase-order-line-summary-quantity">الكمية: <bdi data-bulk-product-summary-quantity>' +
+                '<span class="purchase-order-line-summary-name bulk-product-line-summary-name"><span class="invoice-line-number bulk-product-line-summary-number">' + String(rowNumber) +
+                '</span><span class="bulk-product-line-summary-name-text" id="bulkProductTitle-' + productId + '" data-bulk-product-summary-name>' + esc(productName) +
+                '</span></span><span class="purchase-order-line-summary-quantity bulk-product-line-summary-quantity">الكمية: <bdi data-bulk-product-summary-quantity>' +
                 esc(summaryQuantity === null ? String(draft.quantity || '').trim() || '—' : money(summaryQuantity)) + '</bdi></span>' +
-                '<i class="fas fa-chevron-down purchase-order-line-chevron" aria-hidden="true"></i></button>' +
+                '<span class="bulk-product-line-summary-price" data-bulk-product-summary-purchase-price>سعر الشراء: ' +
+                (bulkDraftPricePrimary(draft, 'purchasePrice') === null
+                    ? '—'
+                    : formatCurrentPriceInline(bulkDraftPricePrimary(draft, 'purchasePrice'), true)) +
+                '</span><i class="fas fa-chevron-down purchase-order-line-chevron bulk-product-line-chevron" aria-hidden="true"></i></button>' +
                 (draft.isRegistered || bulkProductDrafts.length > 1 ? '<button type="button" class="purchase-order-line-remove bulk-remove-product-row" data-remove-bulk-product="' + productId + '" aria-label="حذف ' + esc(productName) +
                 ' من الفاتورة"><i class="fas fa-trash" aria-hidden="true"></i></button>' : '') + '</div>' +
                 '<div class="bulk-product-line-details" id="' + detailsId + '" data-bulk-product-details="' + productId + '"' + (expanded ? '' : ' hidden') + '>' +
-                '<header class="bulk-product-row-header"><strong><span class="bulk-product-row-index" aria-hidden="true">' + String(rowNumber).padStart(2, '0') + '</span><span>منتج ' + rowNumber + '</span>' +
-                (draft.isRegistered ? '<span class="bulk-product-registered-badge">منتج مسجل</span>' : '') + '</strong>' +
                 '<div class="bulk-product-row-feedback"' + (errorMessage ? '' : ' hidden') + '>' +
                 '<small class="bulk-product-row-error" role="status"' + (errorMessage ? '' : ' hidden') + '>' + esc(errorMessage) + '</small>' +
-                '<button type="button" class="bulk-product-use-existing" data-use-registered-product="' + productId + '"' + (conflict && conflict.type === 'registered' ? '' : ' hidden') + '>إضغط لتأكيده</button></div></header>' +
+                '<button type="button" class="bulk-product-use-existing" data-use-registered-product="' + productId + '"' + (conflict && conflict.type === 'registered' ? '' : ' hidden') + '>إضغط لتأكيده</button></div>' +
                 '<div class="bulk-product-fields">' +
-                '<label for="bulkProductName-' + productId + '"><span class="bulk-product-field-heading">اسم المنتج</span><input id="bulkProductName-' + productId + '" type="text" maxlength="200" autocomplete="off" enterkeyhint="next" required data-bulk-product-field="name" data-bulk-product-id="' + productId + '" value="' + esc(draft.name) + '"' + (draft.isRegistered ? ' readonly aria-readonly="true"' : '') + '></label>' +
+                (draft.isRegistered ? '' :
+                    '<label class="bulk-product-name-field" for="bulkProductName-' + productId + '"><span class="bulk-product-field-heading">اسم المنتج</span><input id="bulkProductName-' + productId + '" type="text" maxlength="200" autocomplete="off" enterkeyhint="next" required data-bulk-product-field="name" data-bulk-product-id="' + productId + '" value="' + esc(draft.name) + '"></label>') +
                 bulkProductPriceFieldMarkup(draft, 'purchasePrice', 'سعر الشراء') +
                 bulkProductPriceFieldMarkup(draft, 'salePrice', 'سعر البيع') +
                 quantityField +
-                noteField +
                 '</div><p class="bulk-product-below-cost-warning" role="status"' + (hasBelowCost ? '' : ' hidden') + '><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>يوجد سعر بيع أقل من سعر الشراء؛ استخدامه قد يسبب خسارة.</span></p></div></article>';
         }).join('');
         formatCurrencyAmountInputs(container);
@@ -2910,7 +2969,6 @@
         dialog.querySelector('#bulkProductPurchase-pending').dataset.currencyMode = effectiveCurrencyMode(draft.purchaseCurrency);
         dialog.querySelector('#bulkProductSale-pending').dataset.currencyMode = effectiveCurrencyMode(draft.saleCurrency);
         dialog.querySelector('#bulkProductQuantity-pending').value = draft.quantity;
-        dialog.querySelector('#bulkProductAddNote').value = draft.note || '';
         dialog.querySelector('[data-bulk-product-currency-label="purchaseCurrency"]').textContent = currencyLabel(draft.purchaseCurrency);
         dialog.querySelector('[data-bulk-product-currency-label="saleCurrency"]').textContent = currencyLabel(draft.saleCurrency);
         dialog.querySelectorAll('[data-bulk-currency-toggle]').forEach(function (button) {
@@ -2999,7 +3057,7 @@
         draft.salePrice = saleInput.value;
         if (secondSaleInput) draft.secondSalePrice = secondSaleInput.value;
         draft.quantity = quantityInput.value;
-        draft.note = String(dialog.querySelector('#bulkProductAddNote').value || '').trim();
+        draft.note = '';
         var invalidField = null;
         var errorMessage = '';
         if (!draft.name || draft.name.length > 200) {
@@ -3074,7 +3132,6 @@
             bulkProductPriceFieldMarkup(templateDraft, 'purchasePrice', 'سعر الشراء') +
             bulkProductPriceFieldMarkup(templateDraft, 'salePrice', 'سعر البيع') +
             secondSaleAndQuantityMarkup +
-            '<label class="bulk-product-note-field" for="bulkProductAddNote"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductAddNote" type="text" maxlength="40" autocomplete="off" data-bulk-product-field="note" placeholder="ملاحظة اختيارية للمنتج"></label>' +
             '</div>' +
             '<p class="form-error bulk-product-add-error" id="bulkProductAddError" role="alert" hidden></p>' +
             '<p class="bulk-product-below-cost-warning" role="status" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>يوجد سعر بيع أقل من سعر الشراء؛ استخدامه قد يسبب خسارة.</span></p>' +
@@ -3416,9 +3473,10 @@
             '<div id="bulkInvoiceReferenceImages" class="bulk-invoice-reference-images"></div>' +
             '<small id="bulkInvoiceReferenceStatus" class="bulk-invoice-reference-status" role="status" aria-live="polite"></small></div></div><h3 id="bulkInvoiceDetailsHeading" class="bulk-invoice-details-heading"><button class="invoice-product-dropdown-toggle bulk-invoice-details-toggle" id="bulkInvoiceDetailsToggle" type="button" aria-expanded="false" aria-controls="bulkInvoiceDetailsContent"><span>بيانات الفاتورة</span><span class="invoice-product-dropdown-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m7 10 5 5 5-5"></path></svg></span></button></h3></section>' +
             '<div class="bulk-invoice-summary" role="group" aria-label="ملخص الفاتورة">' +
-            '<div class="bulk-invoice-summary-stat"><span>إجمالي الأصناف</span><strong id="bulkInvoiceTotalProducts">0</strong></div>' +
-            '<div class="bulk-invoice-summary-stat"><span>إجمالي القطع</span><strong id="bulkInvoiceTotalPieces">0</strong></div>' +
-            '<div class="bulk-invoice-summary-stat"><span>إجمالي السعر</span><strong id="bulkInvoiceTotalPrice">0 $</strong></div></div>' +
+            '<div class="bulk-confirmation-counts"><span>عدد الأصناف والقطع</span><strong dir="rtl">' +
+            '<bdi id="bulkInvoiceTotalProducts" dir="ltr">0</bdi><span> صنف / </span>' +
+            '<bdi id="bulkInvoiceTotalPieces" dir="ltr">0</bdi><span> قطعة</span></strong></div>' +
+            '<div class="bulk-confirmation-total-summary"><span>الإجمالي</span><strong id="bulkInvoiceTotalPrice">0 $</strong></div></div>' +
             '<button type="button" id="bulkProductCancel">إلغاء</button><button type="submit" id="bulkProductSave">إضافة المنتجات</button></div>' +
             '</form></section>';
         standardizeModalDialog(modal.querySelector('[role="dialog"]'));
@@ -3688,7 +3746,7 @@
         });
         modal.addEventListener('click', function (event) {
             if (event.target.hasAttribute('data-close-location-edit')) close();
-            if (event.target.closest('[data-add-bulk-registered-product]')) return;
+            if (event.target.closest('[data-add-bulk-registered-product], [data-remove-bulk-registered-product]')) return;
             var registeredPicker = modal.querySelector('.bulk-registered-product-picker');
             var registeredPickerToggle = modal.querySelector('#bulkRegisteredProductDropdownToggle');
             if (!registeredPicker.contains(event.target) && !registeredPickerToggle.contains(event.target) &&
@@ -3697,6 +3755,7 @@
                 if (!registeredDropdown.hidden) {
                     registeredDropdown.hidden = true;
                     modal.querySelector('#bulkRegisteredProductDropdownToggle').setAttribute('aria-expanded', 'false');
+                    updateBulkRegisteredProductToggle(modal);
                 }
             }
         });
@@ -3737,6 +3796,7 @@
             var opening = dropdown.hidden;
             dropdown.hidden = !opening;
             this.setAttribute('aria-expanded', String(opening));
+            updateBulkRegisteredProductToggle(modal);
             if (opening) renderBulkRegisteredProductChoices(modal);
         });
         modal.querySelector('#bulkInvoiceDetailsToggle').addEventListener('click', function () {
@@ -3758,6 +3818,29 @@
             setBulkRegisteredProductSort(modal, bulkRegisteredProductSortMode === 'name-asc' ? 'stock-asc' : 'name-asc');
         });
         modal.querySelector('#bulkRegisteredProductChoices').addEventListener('click', function (event) {
+            var removeButton = event.target.closest('[data-remove-bulk-registered-product]');
+            if (removeButton) {
+                var removeItemId = removeButton.dataset.removeBulkRegisteredProduct;
+                var removeDraft = bulkProductDrafts.find(function (draft) {
+                    return draft.isRegistered && String(draft.itemId) === String(removeItemId);
+                });
+                if (removeDraft) {
+                    var removeQuantity = bulkDraftNumber(removeDraft, 'quantity');
+                    if (removeQuantity !== null && removeQuantity > 0) {
+                        var nextQuantity = Number(Math.max(0, removeQuantity - 1).toFixed(2));
+                        if (nextQuantity <= 0) {
+                            delete bulkProductExpandedDrafts[removeDraft.id];
+                            bulkProductDrafts = bulkProductDrafts.filter(function (draft) { return draft.id !== removeDraft.id; });
+                        } else {
+                            removeDraft.quantity = String(nextQuantity);
+                        }
+                    }
+                }
+                modal.querySelector('#bulkProductError').textContent = '';
+                renderBulkRegisteredProductChoices(modal);
+                renderBulkProductRows(modal);
+                return;
+            }
             var addButton = event.target.closest('[data-add-bulk-registered-product]');
             if (!addButton) return;
             var item = items.find(function (entry) { return entry && String(entry.id) === addButton.dataset.addBulkRegisteredProduct; });
@@ -3778,6 +3861,7 @@
             } else {
                 error.textContent = '';
             }
+            renderBulkRegisteredProductChoices(modal);
             renderBulkProductRows(modal);
         });
         modal.querySelector('#addBulkProductRow').addEventListener('click', function () {
@@ -4520,6 +4604,149 @@
 
         var bulkProductForm = modal.querySelector('#bulkProductForm');
         var bulkInvoiceLocalFallback = false;
+        function ensureBulkConfirmationModal() {
+            var existing = document.getElementById('bulkProductConfirmationModal');
+            if (existing) return existing;
+            var backdrop = document.createElement('div');
+            backdrop.id = 'bulkProductConfirmationModal';
+            backdrop.className = 'modal-backdrop bulk-product-confirmation-backdrop';
+            backdrop.hidden = true;
+            backdrop.innerHTML =
+                '<section class="modal standardized-modal-window bulk-product-confirmation-modal" role="dialog" aria-modal="true" aria-labelledby="bulkProductConfirmationTitle">' +
+                '<header class="modal-dialog-header bulk-product-confirmation-header"><div class="modal-dialog-title-group"><h2 id="bulkProductConfirmationTitle" class="modal-dialog-title">تأكيد إضافة المنتجات</h2></div><button type="button" class="modal-standard-close bulk-product-confirmation-close" id="bulkProductConfirmationClose" aria-label="العودة">×</button></header>' +
+                '<div class="bulk-product-confirmation-scroll"><div class="bulk-product-confirmation-table-wrap"><table class="bulk-product-confirmation-table"><thead><tr><th>الرقم</th><th>الاسم</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody id="bulkProductConfirmationBody"></tbody></table></div></div>' +
+                '<footer class="bulk-product-confirmation-actions">' +
+                '<div class="bulk-product-confirmation-summary" id="bulkProductConfirmationSummary"></div>' +
+                '<button type="button" class="bulk-product-confirmation-back" id="bulkProductConfirmationBack">العودة</button>' +
+                '<button type="button" class="bulk-product-confirmation-confirm" id="bulkProductConfirmationConfirm">تأكيد الإضافة</button></footer>' +
+                '</section>';
+            document.body.appendChild(backdrop);
+            backdrop.querySelector('#bulkProductConfirmationBack').addEventListener('click', function () {
+                if (backdrop.dataset.saving === 'true') return;
+                backdrop.hidden = true;
+                document.body.style.overflow = 'hidden';
+                var locationModal = backdrop._bulkConfirmData && backdrop._bulkConfirmData.modal;
+                if (locationModal) {
+                    locationModal.removeAttribute('aria-hidden');
+                    locationModal.removeAttribute('inert');
+                }
+            });
+            backdrop.querySelector('#bulkProductConfirmationClose').addEventListener('click', function () {
+                backdrop.querySelector('#bulkProductConfirmationBack').click();
+            });
+            backdrop.querySelector('#bulkProductConfirmationConfirm').addEventListener('click', async function () {
+                if (backdrop.dataset.saving === 'true') return;
+                var confirmData = backdrop._bulkConfirmData;
+                if (!confirmData) return;
+                await executeBulkProductConfirmation(confirmData.modal, confirmData.save, confirmData.error, confirmData.prepared, backdrop);
+            });
+            backdrop.addEventListener('click', function (event) {
+                if (event.target === backdrop && backdrop.dataset.saving !== 'true') {
+                    backdrop.hidden = true;
+                    document.body.style.overflow = 'hidden';
+                    var locationModal = backdrop._bulkConfirmData && backdrop._bulkConfirmData.modal;
+                    if (locationModal) {
+                        locationModal.removeAttribute('aria-hidden');
+                        locationModal.removeAttribute('inert');
+                    }
+                }
+            });
+            return backdrop;
+        }
+        function openBulkConfirmationModal(modal, prepared) {
+            var confirmation = ensureBulkConfirmationModal();
+            var body = confirmation.querySelector('#bulkProductConfirmationBody');
+            var summary = confirmation.querySelector('#bulkProductConfirmationSummary');
+            var totalQuantity = 0;
+            var totalPrimary = 0;
+            body.innerHTML = prepared.products.map(function (product, index) {
+                var quantity = number(product.quantity) || 0;
+                var unitAmount = product.purchaseCurrencyMode === 'secondary'
+                    ? product.purchasePriceInput
+                    : product.purchasePrice;
+                var rowTotal = unitAmount * quantity;
+                totalQuantity += quantity;
+                totalPrimary += product.purchasePrice * quantity;
+                var unitName = product.purchaseCurrencyNameAtEntry || (product.purchaseCurrencyMode === 'secondary' ? secondaryCurrencyName() : '$');
+                var rowName = product.purchaseCurrencyMode === 'secondary' ? unitName : '$';
+                return '<tr><td class="bulk-confirmation-number"><bdi dir="ltr">' + esc(money(index + 1)) + '</bdi></td>' +
+                    '<td class="bulk-confirmation-name">' + esc(product.name) + '</td>' +
+                    '<td class="bulk-confirmation-quantity"><bdi dir="ltr">' + esc(money(quantity)) + '</bdi></td>' +
+                    '<td class="bulk-confirmation-unit">' + formatBulkConfirmationCurrency(unitAmount, rowName) + '</td>' +
+                    '<td class="bulk-confirmation-total">' + formatBulkConfirmationCurrency(rowTotal, rowName) + '</td></tr>';
+            }).join('');
+            var totalName = prepared.currencyNameAtEntry || '$';
+            summary.innerHTML =
+                '<div class="bulk-confirmation-counts"><span>عدد الأصناف والقطع</span><strong dir="rtl">' +
+                '<bdi dir="ltr">' + esc(money(prepared.products.length)) + '</bdi><span> صنف / </span>' +
+                '<bdi dir="ltr">' + esc(money(totalQuantity)) + '</bdi><span> قطعة</span></strong></div>' +
+                '<div class="bulk-confirmation-total-summary"><span>الإجمالي</span><strong>' +
+                formatBulkConfirmationCurrency(prepared.totalPurchaseAmount, totalName) + '</strong></div>';
+            confirmation.dataset.saving = 'false';
+            confirmation._bulkConfirmData = { modal: modal, save: modal.querySelector('#bulkProductSave'), error: modal.querySelector('#bulkProductError'), prepared: prepared };
+            confirmation.querySelector('#bulkProductConfirmationBack').disabled = false;
+            confirmation.querySelector('#bulkProductConfirmationConfirm').disabled = false;
+            confirmation.querySelector('#bulkProductConfirmationConfirm').textContent = 'تأكيد الإضافة';
+            confirmation.hidden = false;
+            document.body.style.overflow = 'hidden';
+            var originalModal = confirmation.querySelector('.bulk-product-confirmation-modal');
+            if (originalModal) {
+                originalModal.setAttribute('aria-live', 'polite');
+            }
+            var locationModal = modal;
+            if (locationModal) locationModal.setAttribute('aria-hidden', 'true');
+            if (locationModal) locationModal.setAttribute('inert', '');
+            confirmation.querySelector('#bulkProductConfirmationConfirm').focus();
+        }
+        async function executeBulkProductConfirmation(modal, save, error, prepared, confirmation) {
+            confirmation.dataset.saving = 'true';
+            confirmation.querySelector('#bulkProductConfirmationBack').disabled = true;
+            confirmation.querySelector('#bulkProductConfirmationConfirm').disabled = true;
+            confirmation.querySelector('#bulkProductConfirmationConfirm').textContent = 'جارٍ الإضافة...';
+            save.disabled = true;
+            setBulkInvoiceReferenceBusy(true);
+            try {
+                var traderName = modal.querySelector('#bulkProductTrader').value.trim();
+                var note = modal.querySelector('#bulkProductNote').value.trim();
+                var referenceImages = await prepareBulkInvoiceReferenceImages();
+                if (modal.hidden) return;
+                var result = await saveBulkProductInvoice(prepared, traderName, note, referenceImages);
+                result.items.forEach(function (savedItem) {
+                    var existingIndex = items.findIndex(function (item) { return String(item.id) === String(savedItem.id); });
+                    if (existingIndex === -1) items.push(savedItem);
+                    else Object.assign(items[existingIndex], savedItem);
+                });
+                bulkProductDrafts = [];
+                bulkProductExpandedDrafts = Object.create(null);
+                saveCache();
+                confirmation.hidden = true;
+                modal.hidden = true;
+                modal.removeAttribute('aria-hidden');
+                modal.removeAttribute('inert');
+                if (modal._resetBulkInvoiceReferenceImages) modal._resetBulkInvoiceReferenceImages();
+                saveUiState();
+                renderProducts();
+                if (!$('historyModal').hidden && activeRecordsTab === 'invoices') loadPurchaseInvoices(true);
+                notify('تمت إضافة ' + result.items.length + ' منتجًا وتسجيل العملية' +
+                    (bulkInvoiceLocalFallback ? ' — ' + localImageStorageNotice() : ''));
+                document.body.style.overflow = '';
+            } catch (bulkSaveError) {
+                if (modal.hidden) return;
+                confirmation.dataset.saving = 'false';
+                confirmation.querySelector('#bulkProductConfirmationBack').disabled = false;
+                confirmation.querySelector('#bulkProductConfirmationConfirm').disabled = false;
+                confirmation.querySelector('#bulkProductConfirmationConfirm').textContent = 'تأكيد الإضافة';
+                error.textContent = bulkSaveError && bulkSaveError.message
+                    ? bulkSaveError.message
+                    : 'تعذر إضافة المنتجات حاليًا؛ لم تُحفظ العملية.';
+                console.error(bulkSaveError);
+            } finally {
+                if (!modal.hidden) {
+                    setBulkInvoiceReferenceBusy(false);
+                    save.disabled = false;
+                }
+            }
+        }
         var prepareBulkInvoiceReferenceImages = async function () {
             bulkInvoiceLocalFallback = false;
             if (isGuestTrialUser()) {
@@ -4608,41 +4835,7 @@
                 return;
             }
             confirmedBelowCostSignature = '';
-            save.disabled = true;
-            setBulkInvoiceReferenceBusy(true);
-            try {
-                var traderName = modal.querySelector('#bulkProductTrader').value.trim();
-                var note = modal.querySelector('#bulkProductNote').value.trim();
-                var referenceImages = await prepareBulkInvoiceReferenceImages();
-                if (modal.hidden) return;
-                var result = await saveBulkProductInvoice(prepared, traderName, note, referenceImages);
-                result.items.forEach(function (savedItem) {
-                    var existingIndex = items.findIndex(function (item) { return String(item.id) === String(savedItem.id); });
-                    if (existingIndex === -1) items.push(savedItem);
-                    else Object.assign(items[existingIndex], savedItem);
-                });
-                bulkProductDrafts = [];
-                bulkProductExpandedDrafts = Object.create(null);
-                saveCache();
-                modal.hidden = true;
-                if (modal._resetBulkInvoiceReferenceImages) modal._resetBulkInvoiceReferenceImages();
-                saveUiState();
-                renderProducts();
-                if (!$('historyModal').hidden && activeRecordsTab === 'invoices') loadPurchaseInvoices(true);
-                notify('تمت إضافة ' + result.items.length + ' منتجًا وتسجيل العملية' +
-                    (bulkInvoiceLocalFallback ? ' — ' + localImageStorageNotice() : ''));
-            } catch (bulkSaveError) {
-                if (modal.hidden) return;
-                error.textContent = bulkSaveError && bulkSaveError.message
-                    ? bulkSaveError.message
-                    : 'تعذر إضافة المنتجات حاليًا؛ لم تُحفظ العملية.';
-                console.error(bulkSaveError);
-            } finally {
-                if (!modal.hidden) {
-                    setBulkInvoiceReferenceBusy(false);
-                    save.disabled = false;
-                }
-            }
+            openBulkConfirmationModal(modal, prepared);
         });
         return modal;
     }
@@ -4679,8 +4872,9 @@
                 return;
             }
             var mode = effectiveCurrencyMode(modal.dataset[field + 'Currency']);
-            preview.textContent = '≈ ' + (mode === 'secondary' ? price(primary(amount)) : secondaryPrice(secondary(amount))) + ' ' +
-                (mode === 'secondary' ? '$' : secondaryCurrencyName());
+            preview.textContent = '≈ ' + (mode === 'secondary'
+                ? price(primary(amount)) + ' $'
+                : secondaryPrice(secondary(amount)) + ' ' + secondaryCurrencyName());
             preview.hidden = false;
         });
     }
@@ -6900,8 +7094,12 @@
         }
         var total = number($('salePrice').value) || 0;
         var unit = quantity > 0 ? total / quantity : 0;
-        $('saleUnitPrice').value = (mode === 'secondary' ? secondaryPrice(unit) : price(unit)) + ' ' + currencyLabel(mode);
-        $('calculatedTotal').textContent = 'الإجمالي: ' + (mode === 'secondary' ? secondaryPrice(total) : price(total)) + ' ' + currencyLabel(mode);
+        $('saleUnitPrice').value = mode === 'secondary'
+            ? secondaryPrice(unit) + ' ' + secondaryCurrencyName()
+            : price(unit) + ' ' + currencyLabel(mode);
+        $('calculatedTotal').textContent = 'الإجمالي: ' + (mode === 'secondary'
+            ? secondaryPrice(total) + ' ' + secondaryCurrencyName()
+            : price(total) + ' ' + currencyLabel(mode));
         updateQuickQuantityState();
         updateQuantityWarning();
     }
@@ -7137,18 +7335,21 @@
             var purchasePrice = helpers.finiteNumber(item.purchasePrice);
             var atLimit = (line && addedQuantity === null) || displayedQuantity >= available - 0.000001 || unavailablePrice;
             var canDecrease = line && addedQuantity !== null && addedQuantity > 0;
-            var selectedPriceLabel = 'سعر البيع الأساسي';
-            if (invoiceSalePriceMode === 'second') {
-                var secondPriceName = String(currency.secondSalePriceName || 'الإضافي').trim();
-                var secondPriceSuffix = secondPriceName.replace(/^سعر(?:\s+البيع)?\s*/, '');
-                selectedPriceLabel = 'سعر البيع' + (secondPriceSuffix ? ' ' + secondPriceSuffix : '');
-            }
+            var extraSalePrice = secondSalePrice(item);
+            var extraSaleName = String(currency.secondSalePriceName || 'سعر إضافي').trim() || 'سعر إضافي';
+            var extraSaleLabel = /^سعر(?:\s+البيع)?/.test(extraSaleName)
+                ? extraSaleName
+                : 'سعر البيع ' + extraSaleName;
             return '<article class="invoice-product-choice' + (line ? ' selected' : '') + '">' +
                 '<div class="invoice-product-choice-info"><strong class="invoice-product-choice-name">' + esc(item.name || 'منتج') +
                     '</strong><small class="invoice-product-purchase-price' + (purchasePrice === null ? ' invoice-product-price-unavailable' : '') + '">سعر الشراء: ' +
                     (purchasePrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(purchasePrice)) + '</small>' +
-                    '<small class="invoice-product-sale-price' + (unavailablePrice ? ' invoice-product-price-unavailable' : '') + '">' + esc(selectedPriceLabel) + ': ' +
-                    (selectedPrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(selectedPrice)) + '</small>' +
+                    '<small class="invoice-product-sale-price' + (number(item.salePrice) === null ? ' invoice-product-price-unavailable' : '') + '">سعر البيع الأساسي: ' +
+                    (number(item.salePrice) === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(number(item.salePrice))) + '</small>' +
+                    (currency.secondSalePriceEnabled
+                        ? '<small class="invoice-product-extra-sale-price' + (extraSalePrice === null ? ' invoice-product-price-unavailable' : '') + '">' + esc(extraSaleLabel) + ': ' +
+                            (extraSalePrice === null ? 'غير متوفر لهذا المنتج' : formatInvoiceProductChoicePrice(extraSalePrice)) + '</small>'
+                        : '') +
                     '<small>الكمية الحالية: ' + money(available) + '</small><small>الكمية بعد البيع: ' + money(remaining) + '</small></div>' +
                 '<div class="invoice-product-choice-actions">' +
                     '<button class="invoice-product-quantity-button invoice-product-remove" type="button" data-modal-save-change data-invoice-remove-product="' + esc(itemId) +
@@ -9618,7 +9819,10 @@
         var totalQuantity = prepared.products.reduce(function (total, product) {
             return total + (number(product.quantity) || 0);
         }, 0);
-        var operationSummary = 'الإجمالي: ' + money(prepared.totalPurchaseAmount) + ' ' + prepared.currencyNameAtEntry +
+        var operationSummary = 'الإجمالي: ' +
+            (prepared.currencyNameAtEntry && prepared.currencyNameAtEntry !== '$'
+                ? money(prepared.totalPurchaseAmount) + ' ' + prepared.currencyNameAtEntry
+                : money(prepared.totalPurchaseAmount) + ' $') +
             ' · عدد الأصناف: ' + money(prepared.products.length) +
             ' · عدد القطع: ' + money(totalQuantity);
         var after = {
@@ -9986,14 +10190,17 @@
                     : product && product.purchaseCurrencyMode === 'secondary'
                         ? String(invoice.secondaryCurrencyNameAtEntry || currencyName)
                         : currencyName;
-                return '<tr><td>' + esc(product && product.name || 'منتج') + '</td><td>' + esc(money(product && product.quantity)) + '</td><td>' + esc(money(product && product.purchasePrice)) + ' ' + esc(productCurrency) + '</td></tr>';
+                var amountLabel = String(productCurrency) === '$'
+                    ? money(product && product.purchasePrice) + ' $'
+                    : money(product && product.purchasePrice) + ' ' + String(productCurrency);
+                return '<tr><td>' + esc(product && product.name || 'منتج') + '</td><td>' + esc(money(product && product.quantity)) + '</td><td>' + esc(amountLabel) + '</td></tr>';
             }).join('');
             var exchangeRate = number(invoice.exchangeRateAtEntry);
             var hasSecondaryPurchase = invoice.currencyMode === 'secondary' || products.some(function (product) {
                 return product && product.purchaseCurrencyMode === 'secondary';
             });
             var exchangeMarkup = hasSecondaryPurchase && exchangeRate !== null
-                ? '<p class="operations-log-product-invoice-rate">سعر الصرف وقت الإضافة: 1 $ = ' + esc(money(exchangeRate)) + ' ' + esc(invoice.secondaryCurrencyNameAtEntry || currencyName) + '</p>'
+                ? '<p class="operations-log-product-invoice-rate">سعر الصرف وقت الإضافة: 1 $ = ' + esc(money(exchangeRate) + ' ' + (invoice.secondaryCurrencyNameAtEntry || currencyName)) + '</p>'
                 : '';
             var referenceImagesMarkup = referenceImages.map(function (image, index) {
                 var imageUrl = productImageUrl(referenceImageOwner, image, index);
@@ -10009,7 +10216,11 @@
                 (note ? '<p class="operations-log-product-invoice-note">الملاحظة: ' + esc(note) + '</p>' : '') +
                 (referenceImagesMarkup ? '<div class="operations-log-product-invoice-images">' + referenceImagesMarkup + '</div>' : '') +
                 '<div class="operations-log-product-invoice-table-wrap"><table class="operations-log-product-invoice-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر الشراء</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-                '<p class="operations-log-product-invoice-total">إجمالي الفاتورة: ' + esc(money(invoice.totalPurchaseAmount)) + ' ' + esc(currencyName) + '</p>' + exchangeMarkup + '</details>';
+                '<p class="operations-log-product-invoice-total">إجمالي الفاتورة: ' +
+                esc(currencyName === '$'
+                    ? money(invoice.totalPurchaseAmount) + ' $'
+                    : money(invoice.totalPurchaseAmount) + ' ' + currencyName) +
+                '</p>' + exchangeMarkup + '</details>';
         }
         if (record.entity === 'accountSecurity') {
             return '<details><summary>تفاصيل الأمان</summary><p>تم تغيير كلمة مرور الحساب. لا تُخزّن كلمة المرور ولا تُعرض في سجل العمليات.</p></details>';
@@ -10142,7 +10353,10 @@
         var record = doc.data() || {};
         purchaseInvoiceSummaries[doc.id] = record;
         var amount = number(record.totalPurchaseAmount);
-        var totalLabel = amount === null ? '—' : money(amount) + ' ' + String(record.currencyNameAtEntry || '$');
+        var totalLabel = amount === null ? '—' :
+            (String(record.currencyNameAtEntry || '$') === '$'
+                ? money(amount) + ' $'
+                : money(amount) + ' ' + String(record.currencyNameAtEntry));
         var detailsAvailable = record.detailsAvailable !== false;
         var traderName = typeof record.traderName === 'string' ? record.traderName.trim() : '';
         var eventNumber = String(record.eventNumber || '').replace(/^ProductInvoice-/i, '').trim();
@@ -10203,7 +10417,9 @@
                     };
                     var totalLabel = invoiceSummary.totalPurchaseAmount === null
                         ? 'غير متاح'
-                        : money(invoiceSummary.totalPurchaseAmount) + ' ' + invoiceSummary.currencyNameAtEntry;
+                        : (String(invoiceSummary.currencyNameAtEntry || '$') === '$'
+                            ? money(invoiceSummary.totalPurchaseAmount) + ' $'
+                            : money(invoiceSummary.totalPurchaseAmount) + ' ' + String(invoiceSummary.currencyNameAtEntry));
                     var operationDetails = 'الإجمالي: ' + totalLabel +
                         ' · عدد الأصناف: ' + money(invoiceSummary.productCount) +
                         ' · عدد القطع: ' + money(invoiceSummary.totalQuantity);

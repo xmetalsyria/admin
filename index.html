@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=bulk-stock-line-height-1">
+    <link rel="stylesheet" href="css/mob-admin.css?v=bulk-confirmation-header-match-36">
     <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-6">
 </head>
 <body class="mob-admin-page">
@@ -545,7 +545,7 @@
                     </div>
                 </section>
                 <p class="form-error" id="invoiceSaleError" role="alert"></p>
-                <button class="primary-button" id="continueInvoiceSetup" type="button">متابعة تجهيز الفاتورة</button>
+                <div class="invoice-sale-actions"><button class="primary-button" id="continueInvoiceSetup" type="button">متابعة تجهيز الفاتورة</button></div>
             </form>
         </section>
     </div>
@@ -741,7 +741,7 @@
                     <p class="balance-verification-note" id="balanceVerificationNote" hidden></p>
                 </section>
                 <p class="balance-verification-feedback" id="balanceVerificationFeedback" role="status" aria-live="polite"></p>
-                <button class="balance-verification-save" id="saveBalanceVerification" type="submit" disabled>حفظ التحقق</button>
+                <div class="balance-verification-actions"><button class="balance-verification-save" id="saveBalanceVerification" type="submit" disabled>حفظ التحقق</button></div>
             </form>
             <section class="balance-verification-history" aria-labelledby="balanceVerificationHistoryTitle">
                 <h3 id="balanceVerificationHistoryTitle">سجل التحقق من الرصيد</h3>
@@ -977,7 +977,7 @@
             <label for="newCategoryProductSearch">اختيار منتجات (اختياري)</label>
             <input id="newCategoryProductSearch" type="text" inputmode="search" placeholder="ابحث عن منتج" autocomplete="off">
             <div id="newCategoryProductsChecklist" class="category-products-checklist"></div>
-            <button class="primary-button" id="saveNewCategory" type="button">إضافة الفئة</button>
+            <div class="category-create-actions"><button class="primary-button" id="saveNewCategory" type="button">إضافة الفئة</button></div>
             <p class="form-error" id="categoryCreateError" role="alert"></p>
         </section>
     </div>
@@ -1074,7 +1074,7 @@
                     <label for="purchaseOrderUnregisteredPrice">سعر الشراء للوحدة<span class="purchase-order-price-input"><input id="purchaseOrderUnregisteredPrice" type="text" inputmode="decimal" data-currency-amount-input placeholder="أدخل السعر" required><bdi id="purchaseOrderUnregisteredCurrency" dir="auto">$</bdi></span></label>
                     <label class="purchase-order-unregistered-note" for="purchaseOrderUnregisteredNote">ملاحظات (اختياري)<textarea id="purchaseOrderUnregisteredNote" rows="1" maxlength="1000" placeholder="أضف ملاحظة للصنف"></textarea></label>
                 </div>
-                <button class="purchase-order-add-unregistered" id="purchaseOrderAddUnregistered" type="button">إضافة إلى الطلبية</button>
+                <div class="purchase-order-unregistered-actions"><button class="purchase-order-add-unregistered" id="purchaseOrderAddUnregistered" type="button">إضافة إلى الطلبية</button></div>
             </section>
         </section>
     </div>
@@ -1123,7 +1123,7 @@
     <script src="js/invoice-renderer.js?v=export-footer-bosranos-1"></script>
     <script src="js/purchase-order-helpers.js?v=purchase-order-currency-precision-3"></script>
     <script src="js/purchase-order-renderer.js?v=purchase-order-ux-5"></script>
-    <script src="js/mob-admin.js?v=bulk-stock-line-height-1"></script>
+    <script src="js/mob-admin.js?v=bulk-confirmation-header-match-36"></script>
     <script src="js/balance-verification.js?v=no-auto-keyboard-1"></script>
 </body>
 </html>
