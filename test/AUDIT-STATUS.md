@@ -33,9 +33,13 @@ Run: 2026-12-31 21:04–21:39 (tested on https://xmetalsyria.github.io/admin/, g
 
 - Nothing functional outstanding in guest mode. Left: a signed-in pass on test@xmetal.com (the same flows with a real account) and a final read-through of the screens for polish.
 
-## Blocker
+## Deployment
 
-- **Deployment**: `git push` fails with `could not read Username for 'https://github.com'` — the environment has no GitHub credentials. Fix committed locally on main (ada51ed). Vault request raised for a fine-grained PAT on xmetalsyria/admin (Contents: read and write).
+- Deployed: `582e945..f78a3b3 main -> main`; Pages serves `js/balance-verification.js?v=guest-history-1`. Credentials: device-flow token stored at `/workspace/.gh-token` (chmod 600) with a repo credential helper, so pushes work without re-authorizing.
+
+## Signed-in pass (live site, test@xmetal.com)
+
+- Sign-in works (uid CAOwaY2aWFexPa8uGMcU86FhBHF3). The reconciliation log loads the account's existing records («Test · الرصيد صحيح») and a new save adds a second entry under the account name, not «مستخدم الجهاز» — the signed-in path is unchanged by the guest fix.
 
 ## Test harness
 
