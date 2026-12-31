@@ -6,11 +6,14 @@ async function pay(page,cid,amount){
   await closeAll(page); await ensureCustomersModal(page);
   await page.click(`#xmCustomerCards [data-customer="${cid}"]`); await page.waitForTimeout(1200);
   await page.click('#customerDetailModal [data-xm-pay]'); await page.waitForTimeout(800);
+  // the form opens in the secondary currency; pay in dollars for this scenario
+  const label=await page.evaluate(()=>document.getElementById('xmPaymentCurrencyLabel').textContent);
+  if(label!=='$'){ await page.click('#xmPaymentCurrencyToggle'); await page.waitForTimeout(400); }
   await page.fill('#xmPaymentAmount',String(amount)); await page.waitForTimeout(300);
   await page.click('#xmPaymentForm button[type="submit"]'); await page.waitForTimeout(3000);
 }
 (async()=>{
-  const {b,s,page,errors}=await open({width:390,height:844});
+  const {b,s,page,errors}=await open({width:390,height:844}, process.env.LIVE||undefined);
   page.on('dialog',d=>d.accept());
   await signIn(page,'test@xmetal.com','123456');
   await resetAll(page);

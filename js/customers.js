@@ -74,6 +74,14 @@
         return Math.round((num(value) + Number.EPSILON) * 1e10) / 1e10;
     }
 
+    // Small converted values keep enough decimals to stay meaningful (10 ل.س is
+    // 0.0007 $, not 0 $).
+    function smallAmountText(value) {
+        var amount = Math.abs(num(value));
+        var digits = amount > 0 && amount < 1 ? 4 : 2;
+        return new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(round2(value));
+    }
+
     function numberText(value) {
         return new Intl.NumberFormat('ar-SA-u-nu-latn', {
             minimumFractionDigits: 0,
@@ -637,6 +645,28 @@
             throw new Error('المبلغ أكبر من الدين المتبقي على هذا الزبون.');
         }
         var methodId = opts.methodId || defaultPaymentMethodId();
+        var methodLabel = paymentMethodName(methodId);
+        var context = ctx();
+        if (context && context.recordActivity) {
+            var amountTextForLog = currency === 'secondary'
+                ? numberText(entered) + ' ' + settings.name + ' (' + smallAmountText(value) + ' $)'
+                : smallAmountText(value) + ' $';
+            var logDetails = 'سداد من الزبون «' + (customer ? customer.name : '') + '» بطريقة «' + methodLabel + '» — ' + amountTextForLog +
+                (opts.closeRemainder ? ' (إقفال كامل المتبقي)' : '');
+            try {
+                await context.recordActivity('created', 'customerPayment', customerId, logDetails, null, {
+                    customerId: customerId,
+                    methodId: methodId,
+                    methodName: methodLabel,
+                    amountPrimary: value,
+                    currency: currency,
+                    amountEntered: entered,
+                    exchangeRate: currency === 'secondary' ? settings.rate : null
+                });
+            } catch (logError) {
+                console.error('Payment saved but the operations log entry failed:', logError);
+            }
+        }
         await applyMovement({
             id: newId('pay_'),
             customerId: customerId,
@@ -1065,12 +1095,12 @@
                 ? (paidInSecondary
                     ? '<span class="xm-amount-converted" dir="rtl">' +
                         escapeHtml(numberText(num(movement.paymentAmount)) + ' ' + (movement.paymentCurrencyName || '')) +
-                        ' <span class="xm-amount-converted-base">(' + escapeHtml(numberText(num(movement.paidDelta)) + ' $') + ')</span></span>'
+                        ' <span class="xm-amount-converted-base">(' + escapeHtml(smallAmountText(num(movement.paidDelta)) + ' $') + ')</span></span>'
                     : amountHtml(num(movement.paidDelta)))
                 : (saleInSecondary
                     ? '<span class="xm-amount-converted" dir="rtl">' +
                         escapeHtml(numberText(num(movement.saleTotalOriginal)) + ' ' + (movement.paymentCurrencyName || '')) +
-                        ' <span class="xm-amount-converted-base">(' + escapeHtml(numberText(num(movement.totalDelta)) + ' $') + ')</span></span>'
+                        ' <span class="xm-amount-converted-base">(' + escapeHtml(smallAmountText(num(movement.totalDelta)) + ' $') + ')</span></span>'
                     : amountHtml(Math.abs(num(movement.totalDelta))));
             return [
                 '<article class="xm-ledger-row ' + (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : (movement.paymentType === 'debt' ? 'is-debt' : 'is-cash')) + '">',

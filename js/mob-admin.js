@@ -70,6 +70,9 @@
         isLocalOnly: function () { return isGuestTrialUser(); },
         currency: function () { return currency; },
         notify: function (message) { notify(message); },
+        recordActivity: function (actionType, entity, entityId, details, before, after) {
+            return recordDataChange(actionType, entity, entityId, details, before, after);
+        },
         secondaryCurrencyName: function () { return secondaryCurrencyName(); },
         secondaryCurrencyEnabled: function () { return secondaryCurrencyEnabled(); },
         editingInvoice: function () { return editingInvoice; },

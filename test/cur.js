@@ -3,7 +3,7 @@ const {verify}=require('./verify');
 const MODE=process.env.MODE||'both';
 const THEME=process.env.THEME||'light';
 (async()=>{
-  const {b,s,page,errors}=await open({width:390,height:844});
+  const {b,s,page,errors}=await open({width:390,height:844}, process.env.LIVE||undefined);
   page.on('dialog',d=>d.accept());
   await signIn(page,'test@xmetal.com','123456');
   await page.evaluate(async(mode)=>{
