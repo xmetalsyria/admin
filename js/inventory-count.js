@@ -208,6 +208,11 @@
             : '$';
     }
 
+    // The count page reads the app's currency settings when it starts a session;
+    // this keeps the chosen display mode for sessions created before the mode was
+    // stored on the session itself.
+    var displayCurrencyMode = 'primary';
+
     function formatCapital(summary, currencySession) {
         var primary = formatMoney(summary.capitalPrimary) + ' $';
         var rate = helpers.finiteNumber(currencySession.exchangeRate);
@@ -215,8 +220,9 @@
             return '<span dir="auto">' + escapeHtml(primary) + '</span>';
         }
         var secondary = Math.round(summary.capitalPrimary * rate);
-        var displayMode = ['primary', 'secondary', 'both'].indexOf(currencySession.defaultPriceDisplayCurrency) !== -1
-            ? currencySession.defaultPriceDisplayCurrency
+        var requestedMode = currencySession.defaultPriceDisplayCurrency || displayCurrencyMode;
+        var displayMode = ['primary', 'secondary', 'both'].indexOf(requestedMode) !== -1
+            ? requestedMode
             : 'primary';
         if (displayMode === 'primary') {
             return '<span dir="auto">' + escapeHtml(primary) + '</span>';
@@ -1461,6 +1467,9 @@
             var exchangeRate = helpers.finiteNumber(currencyData.exchangeRate);
             if (exchangeRate === null || exchangeRate <= 0) exchangeRate = null;
             var secondaryCurrencyEnabled = currencyData.secondaryCurrencyEnabled === true && exchangeRate !== null;
+            displayCurrencyMode = ['primary', 'secondary', 'both'].indexOf(currencyData.defaultPriceDisplayCurrency) !== -1
+                ? currencyData.defaultPriceDisplayCurrency
+                : 'primary';
             var now = Date.now();
             var sessionRef = currentUserCollection('inventoryCountSessions').doc();
             var sessionData = {
@@ -1484,6 +1493,7 @@
                 exchangeRate: exchangeRate,
                 secondaryCurrencyEnabled: secondaryCurrencyEnabled,
                 secondaryCurrencyName: String(currencyData.secondaryCurrencyName || currencyData.secondaryCurrencySymbol || 'ل.س').trim() || 'ل.س',
+                defaultPriceDisplayCurrency: displayCurrencyMode,
                 createdAt: now,
                 updatedAt: now
             };
