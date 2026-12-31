@@ -1,6 +1,10 @@
 /* Customers, debts and settlements — same surfaces and theme tokens as the rest of the app. */
 
 .xm-backdrop { z-index: 62; }
+/* Windows opened from inside another customer window (settlement, forms) must
+   stack above it instead of appearing behind it. */
+#xmPaymentModal, #xmCustomerFormModal, #xmPaymentMethodsModal { z-index: 66; }
+#xmPaymentModal .xm-modal, #xmCustomerFormModal .xm-modal { position: relative; z-index: 67; }
 .xm-backdrop .close-button { z-index: 3; }
 
 /* Window frame: same width, radius, padding and shadow as every other app modal. */

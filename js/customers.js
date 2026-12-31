@@ -1078,7 +1078,7 @@
             var kind = movement.kind || 'sale';
             var isPayment = kind === 'payment';
             var isCancel = kind === 'cancel';
-            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي');
+            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
             var icon = isPayment ? 'fa-hand-holding-dollar' : isCancel ? 'fa-rotate-left' : 'fa-cart-shopping';
             var items = Array.isArray(movement.items) ? movement.items : [];
             var itemsText = items.map(function (item) {
@@ -1280,7 +1280,7 @@
         state.ledger.slice().reverse().forEach(function (movement) {
             var isPayment = movement.kind === 'payment';
             var isCancel = movement.kind === 'cancel';
-            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي');
+            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
             var amount = isPayment ? num(movement.paidDelta) : num(movement.totalDelta);
             lines.push('• ' + formatDay(movement.timestamp) + ' — ' + label + ': ' + money(amount) +
                 ' — الرصيد: ' + money(num(movement.balanceAfter)));
