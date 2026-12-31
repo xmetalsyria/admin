@@ -463,29 +463,31 @@
     // a customer still went into a drawer, so sales are read directly.
     function methodReceipts(methodId) {
         var bucket = { primary: 0, secondary: 0 };
-        (state.receiptSales || []).forEach(function (sale) {
-            if (!sale || sale.status === 'cancelled') return;
-            var id = sale.paymentMethodId || defaultPaymentMethodId();
-            if (id !== methodId) return;
-            var currency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
-            var type = sale.paymentType || 'cash';
-            if (type === 'cash') {
-                bucket[currency] += num(sale.totalAmount);
-            } else if (type === 'partial') {
-                bucket[currency] += num(sale.paidAmount);
-            }
-        });
+        var linked = {};
         (state.receiptMovements || []).forEach(function (movement) {
-            if ((movement.kind || 'sale') !== 'payment') return;
+            if (movement.saleId) linked[movement.saleId] = true;
             if ((movement.methodId || '') !== methodId) return;
             movementReceived(movement, bucket);
+        });
+        // A sale that never reached a customer account left no movement, but the
+        // money still entered a drawer, so those sales are counted directly.
+        (state.receiptSales || []).forEach(function (sale) {
+            if (!sale || sale.status === 'cancelled') return;
+            if (sale.saleId && linked[sale.saleId]) return;
+            if (sale.id && linked[sale.id]) return;
+            var id = sale.paymentMethodId || defaultPaymentMethodId();
+            if (id !== methodId) return;
+            var type = sale.paymentType || 'cash';
+            if (type !== 'cash') return;
+            var currency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
+            bucket[currency] += num(sale.totalAmount);
         });
         return bucket;
     }
 
     async function loadReceiptMovements() {
         try {
-            var snapshot = await collection(MOVEMENTS).where('kind', '==', 'payment').limit(3000).get();
+            var snapshot = await collection(MOVEMENTS).limit(3000).get();
             state.receiptMovements = snapshot.docs.map(function (doc) { return doc.data(); });
         } catch (error) {
             state.receiptMovements = state.receiptMovements || [];
