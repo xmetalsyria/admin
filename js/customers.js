@@ -1366,7 +1366,8 @@
             '<span>' + formatDay(cycle.openedAt) + (cycle.closedAt ? ' ← ' + formatDay(cycle.closedAt) : '') +
             ' · ' + numberText(cycle.movements.length) + ' حركة</span></div>' +
             '<button type="button" class="xm-cycle-toggle" data-xm-cycle-toggle="' + numberText(cycle.number) + '">' +
-            (open ? 'إخفاء' : 'عرض') + '</button></header>';
+            (open ? 'إخفاء' : 'عرض') + '</button>' +
+            '<button type="button" class="xm-cycle-toggle" data-xm-cycle-export="' + numberText(cycle.number) + '">تصدير</button></header>';
     }
 
     function renderLedgerGroups() {
@@ -1654,10 +1655,21 @@
         };
     }
 
-    function statementPayload(customer, statementNumber) {
+    function statementPayload(customer, statementNumber, options) {
         var summary = normalizeSummary(customer.summary);
         var context = ctx() || {};
-        var movements = state.ledger.slice()
+        var scope = options || {};
+        var source = state.ledger.slice();
+        var scopeLabel = 'كشف حساب كامل';
+        if (scope.cycleNumber) {
+            var cycle = ledgerCycles(state.ledger).filter(function (entry) { return entry.number === scope.cycleNumber; })[0];
+            source = cycle ? cycle.movements.slice() : [];
+            scopeLabel = 'كشف دورة رقم ' + numberText(scope.cycleNumber);
+        } else if (scope.mode === 'debt') {
+            source = source.filter(function (movement) { return !isCashSaleMovement(movement); });
+            scopeLabel = 'كشف ديون';
+        }
+        var movements = source
             .sort(function (a, b) { return num(a.timestamp) - num(b.timestamp); })
             .map(statementMovementRow);
         var summaryRows = [];
@@ -1675,14 +1687,14 @@
             customerPhone: customer.phone || '',
             customerAddress: customer.address || '',
             companyProfileAtSale: context.companyProfile ? context.companyProfile() : {},
-            scopeLabel: 'كشف حساب كامل',
+            scopeLabel: scopeLabel,
             movements: movements,
             summaryRows: summaryRows,
             note: ''
         };
     }
 
-    async function exportStatement(customerId) {
+    async function exportStatement(customerId, options) {
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
         if (!customer) return;
         if (!window.XMetalStatementRenderer) {
@@ -1708,7 +1720,7 @@
             notify('تعذر حجز رقم الكشف: ' + (error && error.message ? error.message : 'خطأ غير معروف'));
             return;
         }
-        var payload = statementPayload(customer, number);
+        var payload = statementPayload(customer, number, options);
         var canvases;
         try {
             canvases = await window.XMetalStatementRenderer.render(payload, 3);
@@ -2094,6 +2106,11 @@
             if (edit) {
                 var customer = state.customers.find(function (entry) { return entry.id === edit.getAttribute('data-xm-edit'); });
                 openCustomerForm(customer || null);
+                return;
+            }
+            var cycleExport = event.target.closest('[data-xm-cycle-export]');
+            if (cycleExport) {
+                exportStatement(state.openCustomerId, { cycleNumber: Number(cycleExport.getAttribute('data-xm-cycle-export')) });
                 return;
             }
             var toggle = event.target.closest('[data-xm-cycle-toggle]');
