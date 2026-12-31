@@ -432,6 +432,7 @@
 .xm-sale-hint.is-warning { color: var(--warning); font-weight: 800; }
 
 @media (min-width: 720px) {
+    .xm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .xm-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
     .xm-head .xm-primary-pill { justify-self: end; }
     .xm-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
