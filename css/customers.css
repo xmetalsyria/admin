@@ -491,3 +491,8 @@
 .xm-ledger-chip { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--line) 40%, var(--surface)); }
 .xm-ledger-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--line) 80%, transparent); color: var(--muted); font-size: .7rem; font-weight: 700; }
 .xm-ledger-foot strong { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text); font-size: .78rem; font-weight: 900; }
+
+/* Keep the payment card clear of the scroll edge in the invoice body. */
+.invoice-sale-products-content {
+    padding-bottom: 14px;
+}
