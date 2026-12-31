@@ -1356,7 +1356,9 @@
     }
 
     function isCashSaleMovement(movement) {
-        return (movement.kind || 'sale') === 'sale' && movement.paymentType === 'cash';
+        var kind = movement.kind || 'sale';
+        if (kind !== 'sale' && kind !== 'cancel') return false;
+        return movement.paymentType === 'cash';
     }
 
     function cycleHeaderHtml(cycle) {
@@ -1655,6 +1657,40 @@
         };
     }
 
+    // Summary for a partial document (one cycle, or debts only) must be
+    // computed from the movements that document actually contains.
+    function summaryRowsFromMovements(movements) {
+        var purchases = { primary: 0, secondary: 0 };
+        var paid = { primary: 0, secondary: 0 };
+        var last = { primary: 0, secondary: 0 };
+        movements.forEach(function (movement) {
+            var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
+            var kind = movement.kind || 'sale';
+            if (kind === 'sale') {
+                purchases[currency] += num(movement.totalDelta);
+                if (movement.paymentType === 'partial') paid[currency] += num(movement.paidDelta);
+            } else if (kind === 'cancel') {
+                purchases[currency] -= Math.abs(num(movement.totalDelta));
+                if (movement.paymentType === 'partial') paid[currency] -= Math.abs(num(movement.paidDelta));
+            } else if (kind === 'payment') {
+                var applied = movement.appliedCurrency === 'secondary' ? 'secondary' : (movement.appliedCurrency === 'primary' ? 'primary' : currency);
+                paid[applied] += Math.abs(num(movement.appliedDelta) || num(movement.paidDelta));
+            }
+            var after = movement.balancesAfter || {};
+            if (after.primary !== undefined) last.primary = num(after.primary);
+            if (after.secondary !== undefined) last.secondary = num(after.secondary);
+        });
+        var rows = [];
+        CURRENCIES.forEach(function (code) {
+            var balance = last[code];
+            if (Math.abs(purchases[code]) < 0.004 && Math.abs(paid[code]) < 0.004 && Math.abs(balance) < 0.004) return;
+            rows.push({ label: 'المشتريات (' + currencyUnit(code) + ')', value: amountIn(code, purchases[code]) });
+            rows.push({ label: 'السداد (' + currencyUnit(code) + ')', value: amountIn(code, paid[code]) });
+            rows.push({ label: 'الدين المتبقي (' + currencyUnit(code) + ')', value: amountIn(code, balance), danger: balance > 0.004 });
+        });
+        return rows;
+    }
+
     function statementPayload(customer, statementNumber, options) {
         var summary = normalizeSummary(customer.summary);
         var context = ctx() || {};
@@ -1672,13 +1708,18 @@
         var movements = source
             .sort(function (a, b) { return num(a.timestamp) - num(b.timestamp); })
             .map(statementMovementRow);
-        var summaryRows = [];
-        activeCurrencies(summary).forEach(function (code) {
-            var row = summary.byCurrency[code];
-            summaryRows.push({ label: 'المشتريات (' + currencyUnit(code) + ')', value: amountIn(code, row.purchases) });
-            summaryRows.push({ label: 'السداد (' + currencyUnit(code) + ')', value: amountIn(code, row.paid) });
-            summaryRows.push({ label: 'الدين المتبقي (' + currencyUnit(code) + ')', value: amountIn(code, row.balance), danger: row.balance > 0.004 });
-        });
+        var summaryRows;
+        if (scope.cycleNumber || scope.mode === 'debt') {
+            summaryRows = summaryRowsFromMovements(source);
+        } else {
+            summaryRows = [];
+            activeCurrencies(summary).forEach(function (code) {
+                var row = summary.byCurrency[code];
+                summaryRows.push({ label: 'المشتريات (' + currencyUnit(code) + ')', value: amountIn(code, row.purchases) });
+                summaryRows.push({ label: 'السداد (' + currencyUnit(code) + ')', value: amountIn(code, row.paid) });
+                summaryRows.push({ label: 'الدين المتبقي (' + currencyUnit(code) + ')', value: amountIn(code, row.balance), danger: row.balance > 0.004 });
+            });
+        }
         return {
             statementNumber: statementNumber,
             timestamp: Date.now(),
