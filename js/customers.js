@@ -1435,7 +1435,10 @@
                 '    <span class="xm-debt-since">' + (summary.oldestDebtAt ? 'منذ ' + formatDay(summary.oldestDebtAt) : 'دين قائم') + '</span>',
                 '  </div>',
                 '  <div class="xm-debt-amount">' + currencyLinesHtml(summary, 'balance') + '</div>',
-                '  <button class="xm-debt-pay" data-xm-pay="' + escapeHtml(customer.id) + '" type="button">سداد</button>',
+                '  <div class="xm-debt-actions">',
+                '    <button class="xm-debt-pay" data-xm-pay="' + escapeHtml(customer.id) + '" type="button">سداد</button>',
+                '    <button class="xm-debt-export" data-xm-export-debt="' + escapeHtml(customer.id) + '" type="button">كشف الديون</button>',
+                '  </div>',
                 '</article>'
             ].join('');
         }).join('');
@@ -2147,6 +2150,11 @@
             if (edit) {
                 var customer = state.customers.find(function (entry) { return entry.id === edit.getAttribute('data-xm-edit'); });
                 openCustomerForm(customer || null);
+                return;
+            }
+            var debtExport = event.target.closest('[data-xm-export-debt]');
+            if (debtExport) {
+                exportStatement(debtExport.getAttribute('data-xm-export-debt'), { mode: 'debt' });
                 return;
             }
             var cycleExport = event.target.closest('[data-xm-cycle-export]');
