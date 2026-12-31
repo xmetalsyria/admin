@@ -45,3 +45,24 @@ Run: 2026-12-31 21:04–21:39 (tested on https://xmetalsyria.github.io/admin/, g
 
 Scripts live in this folder: `gaudit*.js`, `gpo*.js`. Each launches Chrome, works on a fresh guest profile, prints assertions, and writes screenshots to `shots/`.
 Notes: sale requires the two-step flow (prep screen → `#continueInvoiceSetup` → `#saveInvoiceButton`); quantity is changed with the button whose aria-label starts «زيادة/إنقاص الكمية المضافة من»; invoice cancel uses a native `confirm()` so Playwright must accept dialogs.
+
+## Final visual/language read (live site)
+
+Sweep at 390 px (phone) and 1280 px (desktop), light and dark.
+
+| Screen | State |
+|---|---|
+| Home (light + dark, phone + desktop) | clean; empty state, filters and bottom nav render correctly |
+| Sale invoice step 1 | **FIXED**: the payment block was injected into the footer (393 px tall footer, text clipped, buttons at the screen edge). Moved into the scrollable body — footer is now 136 px and the block is fully visible. Commit 20f491d |
+| Sale invoice step 2 | clean |
+| Records (sales / purchases / operations) | clean except the payment badge wording, see below |
+| Customers | clean, good empty state |
+| Debts / Payment methods / Settings | captured; nothing broken |
+| Balance verification + detail | clean |
+| Currency panel / Categories / Category assignment | clean |
+| Product edit + delete | clean |
+
+### Open finding
+
+- **Payment badge wording**: the invoice record shows «الزبون: زبون تجريبي بدون زبون». The badge reads `sale.paymentType`, which the invoice save path never writes, so it always falls back to «بدون زبون». Removed the customer-link condition (26b2a95) but the real fix is to persist the chosen payment type on the invoice sale and render كاش/آجل/جزئي from it.
+- Minor: the last hint line in the invoice payment card («البيع نقدًا دون ربط زبون») sits on the card edge and looks clipped until scrolled; needs a little bottom padding.
