@@ -53,6 +53,7 @@
         },
         pendingDeleteId: '',
         receiptMovements: [],
+        editingMethodId: '',
         statementPages: [],
         statementCustomerId: '',
         statementNumber: 0
@@ -403,6 +404,22 @@
         return value;
     }
 
+    async function updatePaymentMethod(id, name, type, currency) {
+        var method = state.paymentMethods.find(function (entry) { return entry.id === id; });
+        if (!method) throw new Error('طريقة الدفع غير موجودة.');
+        var value = String(name || '').trim();
+        if (!value) throw new Error('أدخل اسم طريقة الدفع.');
+        var duplicate = state.paymentMethods.some(function (entry) {
+            return entry.id !== id && String(entry.name || '').trim() === value;
+        });
+        if (duplicate) throw new Error('هذه الطريقة موجودة مسبقًا.');
+        var typeId = METHOD_TYPES.some(function (entry) { return entry.id === type; }) ? type : methodTypeId(method);
+        var patch = { name: value, type: typeId, updatedAt: Date.now() };
+        if (!method.isDefault) patch.currency = currency === 'secondary' ? 'secondary' : 'primary';
+        await collection(METHODS).doc(id).set(patch, { merge: true });
+        return value;
+    }
+
     async function deletePaymentMethod(id) {
         var method = state.paymentMethods.find(function (entry) { return entry.id === id; });
         if (!method) return;
@@ -479,9 +496,12 @@
                 '<span class="xm-method-meta">' + escapeHtml(methodTypeLabel(method)) + ' · ' + escapeHtml(methodCurrencyLabel(method)) + '</span>' +
                 '<span class="xm-method-received">المقبوض: ' + (receivedText || '0') + '</span>' +
                 '</div>' +
+                '<div class="xm-method-actions">' +
+                '<button type="button" class="xm-method-delete" data-xm-method-edit="' + escapeHtml(method.id) + '">تعديل</button>' +
                 (method.isDefault ? '' :
                     '<button type="button" class="xm-method-delete" data-xm-method-delete="' + escapeHtml(method.id) + '">' +
                     '<i class="fas fa-trash" aria-hidden="true"></i> حذف</button>') +
+                '</div>' +
                 '</div>';
         }).join('');
     }
@@ -2500,6 +2520,31 @@
             openModal('xmPaymentMethodsModal');
         });
 
+        function resetMethodForm() {
+            state.editingMethodId = '';
+            if (el('xmMethodName')) el('xmMethodName').value = '';
+            if (el('xmMethodType')) el('xmMethodType').value = 'cash';
+            if (el('xmMethodCurrency')) el('xmMethodCurrency').value = 'primary';
+            var submit = el('xmMethodForm') ? el('xmMethodForm').querySelector('button[type="submit"]') : null;
+            if (submit) submit.textContent = 'إضافة';
+        }
+
+        if (el('xmMethodList')) {
+            el('xmMethodList').addEventListener('click', function (event) {
+                var edit = event.target.closest('[data-xm-method-edit]');
+                if (!edit) return;
+                var method = state.paymentMethods.find(function (entry) { return entry.id === edit.getAttribute('data-xm-method-edit'); });
+                if (!method) return;
+                state.editingMethodId = method.id;
+                if (el('xmMethodName')) el('xmMethodName').value = method.name || '';
+                if (el('xmMethodType')) el('xmMethodType').value = methodTypeId(method);
+                if (el('xmMethodCurrency')) el('xmMethodCurrency').value = methodCurrency(method) === 'secondary' ? 'secondary' : 'primary';
+                var submit = el('xmMethodForm') ? el('xmMethodForm').querySelector('button[type="submit"]') : null;
+                if (submit) submit.textContent = 'حفظ التعديل';
+                if (el('xmMethodName')) el('xmMethodName').focus();
+            });
+        }
+
         el('xmMethodForm').addEventListener('submit', async function (event) {
             event.preventDefault();
             var error = el('xmMethodError');
@@ -2507,12 +2552,15 @@
             var button = this.querySelector('button[type="submit"]');
             button.disabled = true;
             try {
-                await addPaymentMethod(
-                    el('xmMethodName').value,
-                    el('xmMethodType') ? el('xmMethodType').value : 'cash',
-                    el('xmMethodCurrency') ? el('xmMethodCurrency').value : 'primary'
-                );
-                el('xmMethodName').value = '';
+                var typeValue = el('xmMethodType') ? el('xmMethodType').value : 'cash';
+                var currencyValue = el('xmMethodCurrency') ? el('xmMethodCurrency').value : 'primary';
+                if (state.editingMethodId) {
+                    await updatePaymentMethod(state.editingMethodId, el('xmMethodName').value, typeValue, currencyValue);
+                    resetMethodForm();
+                } else {
+                    await addPaymentMethod(el('xmMethodName').value, typeValue, currencyValue);
+                    el('xmMethodName').value = '';
+                }
                 notify('تمت إضافة طريقة الدفع.');
             } catch (addError) {
                 error.textContent = addError && addError.message ? addError.message : 'تعذر الحفظ.';
