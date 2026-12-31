@@ -911,16 +911,20 @@
         });
     }
 
+    async function fetchMovements(customerId) {
+        var snapshot = await collection(MOVEMENTS)
+            .where('customerId', '==', customerId)
+            .get();
+        return snapshot.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data()); })
+            .sort(function (a, b) { return num(b.seq) - num(a.seq); })
+            .slice(0, LEDGER_LIMIT);
+    }
+
     async function loadLedger(customerId) {
         state.ledgerLoading = true;
         renderLedger();
         try {
-            var snapshot = await collection(MOVEMENTS)
-                .where('customerId', '==', customerId)
-                .get();
-            state.ledger = snapshot.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data()); })
-                .sort(function (a, b) { return num(b.seq) - num(a.seq); })
-                .slice(0, LEDGER_LIMIT);
+            state.ledger = await fetchMovements(customerId);
         } catch (error) {
             console.error('Unable to load the customer ledger:', error);
             state.ledger = [];
@@ -1392,6 +1396,44 @@
         return html.join('');
     }
 
+    // One line per debt cycle inside the Debts section, so a single card can be
+    // inspected and exported without opening the customer account.
+    function cycleRemainingText(cycle) {
+        var last = cycle.movements[cycle.movements.length - 1];
+        var after = (last && last.balancesAfter) || {};
+        var parts = CURRENCIES.filter(function (code) {
+            return Math.abs(num(after[code])) > 0.004;
+        }).map(function (code) { return amountIn(code, num(after[code])); });
+        return parts.length ? parts.join(' · ') : 'مسدَّدة';
+    }
+
+    async function toggleDebtCycles(customerId) {
+        var host = el('xmDebtCycles_' + customerId);
+        if (!host) return;
+        if (!host.hidden) { host.hidden = true; return; }
+        host.hidden = false;
+        if (host.dataset.loaded === '1') return;
+        host.innerHTML = '<div class="xm-empty is-compact"><span>جارٍ تحميل الدورات…</span></div>';
+        try {
+            var movements = await fetchMovements(customerId);
+            var cycles = ledgerCycles(movements);
+            host.innerHTML = cycles.length
+                ? cycles.slice().reverse().map(function (cycle) {
+                    return '<div class="xm-cycle-row">' +
+                        '<div><strong>دورة ' + numberText(cycle.number) + (cycle.closedAt ? ' — مغلقة' : ' — جارية') + '</strong>' +
+                        '<span>' + formatDay(cycle.openedAt) + (cycle.closedAt ? ' ← ' + formatDay(cycle.closedAt) : '') +
+                        ' · ' + numberText(cycle.movements.length) + ' حركة</span></div>' +
+                        '<div class="xm-debt-actions"><span class="xm-cycle-amount">' + cycleRemainingText(cycle) + '</span>' +
+                        '<button type="button" class="xm-debt-export" data-xm-cycle-export="' + numberText(cycle.number) + '" data-xm-cycle-customer="' + escapeHtml(customerId) + '">تصدير</button></div>' +
+                        '</div>';
+                }).join('')
+                : '<div class="xm-empty is-compact"><span>لا دورات دين لهذا الزبون.</span></div>';
+            host.dataset.loaded = '1';
+        } catch (error) {
+            host.innerHTML = '<div class="xm-empty is-compact"><span>تعذر تحميل الدورات.</span></div>';
+        }
+    }
+
     // ------------------------------------------------------------ debts
 
     function renderDebts() {
@@ -1438,8 +1480,10 @@
                 '  <div class="xm-debt-actions">',
                 '    <button class="xm-debt-pay" data-xm-pay="' + escapeHtml(customer.id) + '" type="button">سداد</button>',
                 '    <button class="xm-debt-export" data-xm-export-debt="' + escapeHtml(customer.id) + '" type="button">كشف الديون</button>',
+                '    <button class="xm-debt-export" data-xm-debt-cycles="' + escapeHtml(customer.id) + '" type="button">الدورات</button>',
                 '  </div>',
-                '</article>'
+                '</article>',
+                '<div class="xm-debt-cycles" id="xmDebtCycles_' + escapeHtml(customer.id) + '" hidden></div>'
             ].join('');
         }).join('');
     }
@@ -2189,6 +2233,20 @@
         });
 
         el('debtsModal').addEventListener('click', function (event) {
+            var cyclesBtn = event.target.closest('[data-xm-debt-cycles]');
+            if (cyclesBtn) {
+                toggleDebtCycles(cyclesBtn.getAttribute('data-xm-debt-cycles'));
+                return;
+            }
+            var cycleExportBtn = event.target.closest('[data-xm-cycle-export]');
+            if (cycleExportBtn) {
+                var cycleCustomer = cycleExportBtn.getAttribute('data-xm-cycle-customer');
+                var cycleNumber = Number(cycleExportBtn.getAttribute('data-xm-cycle-export'));
+                loadLedger(cycleCustomer).then(function () {
+                    return exportStatement(cycleCustomer, { cycleNumber: cycleNumber });
+                });
+                return;
+            }
             var debtExport = event.target.closest('[data-xm-export-debt]');
             if (debtExport) {
                 exportStatement(debtExport.getAttribute('data-xm-export-debt'), { mode: 'debt' });
