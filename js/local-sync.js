@@ -473,9 +473,16 @@
 
     function isRecordDocument(collection, data) {
         if (!data) return false;
-        if (collection === 'sales') return Boolean(data.saleId) && data.type !== 'sale-counter';
+        // Counters and bookkeeping documents live inside the record collections; a document
+        // only counts as shop data when it carries the fields a real record has.
+        if (collection === 'sales') {
+            return data.type !== 'sale-counter' &&
+                (data.itemId !== undefined || data.quantity !== undefined || data.saleNumber !== undefined);
+        }
         if (collection === 'purchaseInvoices' || collection === 'purchaseOrders') {
-            return Boolean(data.recordType || data.items || data.serialNumber || data.invoiceId);
+            return data.type !== 'purchaseOrderCounter' &&
+                Boolean((Array.isArray(data.items) && data.items.length) || data.serialNumber !== undefined ||
+                    data.recordType === 'purchaseOrder' || data.recordType === 'purchaseInvoice');
         }
         return true;
     }
