@@ -1,0 +1,493 @@
+/* Customers, debts and settlements — same surfaces and theme tokens as the rest of the app. */
+
+.xm-backdrop { z-index: 62; }
+/* Windows opened from inside another customer window (settlement, forms) must
+   stack above it instead of appearing behind it. */
+#xmPaymentModal, #xmCustomerFormModal, #xmPaymentMethodsModal { z-index: 66; }
+#xmPaymentModal .xm-modal, #xmCustomerFormModal .xm-modal { position: relative; z-index: 67; }
+.xm-backdrop .close-button { z-index: 3; }
+
+/* Window frame: same width, radius, padding and shadow as every other app modal. */
+.xm-modal {
+    display: block;
+    width: min(100%, 520px);
+    max-height: 92dvh;
+    padding: 25px 18px 18px;
+    border-radius: 22px;
+    background: var(--surface);
+    box-shadow: 0 20px 55px rgba(0, 0, 0, .2);
+}
+/* List windows keep the app's tall fixed window (like the records window) so the
+   header stays put and only the list scrolls. */
+/* Tall windows follow the app's standard window geometry exactly: a full-screen
+   sheet on phones and the standard 860 x 900 window on larger screens. */
+.xm-modal--tall {
+    display: flex;
+    flex-direction: column;
+    width: min(calc(100vw - 24px), 860px);
+    height: min(92dvh, 900px);
+    max-height: 92dvh;
+    margin: auto;
+    padding-top: 30px;
+    overflow: hidden;
+}
+@media (max-width: 640px) {
+    .xm-modal--tall {
+        width: 100%;
+        height: 100%;
+        max-height: 100dvh;
+        margin: 0;
+        padding: 0 8px max(14px, env(safe-area-inset-bottom));
+        padding-top: max(30px, env(safe-area-inset-top));
+        border-radius: 0;
+    }
+}
+/* Inside a flex window the app's floating close button would become a flex item,
+   so pin it where every other window shows it. */
+.xm-modal--tall > .close-button {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    float: none;
+    margin: 0;
+}
+.xm-modal--tall .xm-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline-end: 2px;
+}
+
+.xm-head { display: grid; gap: 10px; margin: 6px 0 14px; padding-inline-end: 52px; }
+.xm-head .xm-primary-pill { justify-self: start; }
+.xm-head h2 { margin: 2px 0 0; font-size: 1.3rem; letter-spacing: -.01em; }
+.xm-head .eyebrow { margin: 0; color: var(--blue); font-size: .7rem; font-weight: 800; letter-spacing: .04em; }
+.xm-primary-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 40px; padding: 0 15px;
+    border: 0; border-radius: 999px;
+    background: #172b49;
+    color: #fff; font: inherit; font-size: .8rem; font-weight: 800;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .22);
+    transition: transform .15s ease, filter .15s ease;
+}
+:root[data-theme="dark"] .xm-primary-pill { background: color-mix(in srgb, #172b49 55%, var(--blue)); }
+.xm-primary-pill:hover { filter: brightness(1.06); }
+.xm-primary-pill:active { transform: scale(.97); }
+
+.xm-stat-strip {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+    margin: 0 0 12px;
+}
+.xm-stat {
+    display: grid; gap: 3px; padding: 11px 12px;
+    border: 1px solid var(--line); border-radius: 15px;
+    background: color-mix(in srgb, var(--surface) 88%, var(--bg));
+    text-align: center;
+}
+.xm-stat span { color: var(--muted); font-size: .68rem; font-weight: 700; }
+.xm-stat strong { font-size: .95rem; font-weight: 900; letter-spacing: -.01em; overflow-wrap: anywhere; }
+
+.xm-search-row {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 0 12px; padding: 0 13px;
+    border: 1px solid var(--line); border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 88%, var(--bg));
+}
+.xm-search-row i { color: var(--muted); font-size: .85rem; }
+.xm-search-row input {
+    flex: 1 1 auto; min-height: 44px; padding: 8px 0;
+    border: 0; background: transparent; color: var(--text);
+    font: inherit; font-size: .85rem;
+}
+.xm-search-row input:focus { outline: none; box-shadow: none; }
+
+.xm-cards { display: grid; gap: 10px; }
+.xm-card {
+    position: relative;
+    display: grid; gap: 9px;
+    padding: 14px 14px 12px;
+    border: 1px solid var(--line); border-radius: 18px;
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+    box-shadow: var(--shadow);
+    cursor: pointer;
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.xm-card:hover, .xm-card:focus-visible {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--blue) 32%, var(--line));
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .18);
+    outline: none;
+}
+.xm-card.has-debt { border-color: color-mix(in srgb, var(--danger) 26%, var(--line)); }
+.xm-card.has-debt::before {
+    content: ""; position: absolute; inset-inline-start: 0; top: 14px; bottom: 14px;
+    width: 3px; border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, #f97316, var(--danger));
+}
+.xm-card-top { display: flex; align-items: center; gap: 11px; }
+.xm-card-id { display: grid; gap: 4px; min-width: 0; }
+.xm-card-id h3 { margin: 0; font-size: .98rem; font-weight: 900; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.xm-avatar {
+    display: grid; place-items: center; flex: 0 0 auto;
+    width: 42px; height: 42px; border-radius: 14px;
+    background: color-mix(in srgb, var(--blue) 18%, var(--surface));
+    color: var(--blue); font-size: .85rem; font-weight: 900;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+.xm-avatar.is-debt { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); color: var(--danger); }
+.xm-avatar-lg { width: 54px; height: 54px; border-radius: 18px; font-size: 1rem; }
+
+.xm-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    width: fit-content; padding: 3px 9px; border-radius: 999px;
+    font-size: .68rem; font-weight: 800;
+}
+.xm-badge.is-debt { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: var(--danger); }
+.xm-badge.is-clear { background: color-mix(in srgb, var(--green) 16%, var(--surface)); color: var(--green); }
+
+.xm-card-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.xm-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px;
+    background: color-mix(in srgb, var(--line) 42%, var(--surface)); color: var(--muted);
+    font-size: .68rem; font-weight: 700; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.xm-chip i { font-size: .65rem; color: var(--muted); }
+.xm-card-note { margin: 0; color: var(--muted); font-size: .74rem; line-height: 1.6; overflow-wrap: anywhere; }
+
+.xm-card-stats {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px; padding-top: 9px;
+    border-top: 1px dashed color-mix(in srgb, var(--line) 80%, transparent);
+}
+.xm-card-stats div { display: grid; gap: 2px; min-width: 0; }
+.xm-card-stats span { color: var(--muted); font-size: .64rem; font-weight: 700; }
+.xm-card-stats strong { font-size: .8rem; font-weight: 900; letter-spacing: -.01em; overflow-wrap: anywhere; }
+
+.xm-amount { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.25; }
+.xm-amount > bdi, .xm-amount > small > bdi { white-space: nowrap; }
+.xm-amount small { font-size: .74em; font-weight: 700; color: var(--muted); }
+.xm-debt-hero .xm-amount { align-items: flex-start; }
+.xm-debt-hero .xm-amount small { color: rgba(255, 255, 255, .82); }
+.xm-ledger-top b .xm-amount, .xm-ledger-balance strong .xm-amount, .xm-debt-amount .xm-amount { align-items: flex-end; }
+.xm-ledger-top b .xm-amount { align-items: flex-start; }
+
+.is-debt { color: var(--danger); }
+.is-paid { color: var(--green); }
+.is-muted { color: var(--muted); }
+
+.xm-empty {
+    display: grid; justify-items: center; gap: 6px;
+    padding: 34px 18px; text-align: center;
+    border: 1px dashed var(--line); border-radius: 18px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--muted);
+}
+.xm-empty i { font-size: 1.4rem; color: var(--muted); }
+.xm-empty strong { color: var(--text); font-size: .9rem; }
+.xm-empty span { font-size: .76rem; line-height: 1.7; }
+.xm-empty.is-compact { padding: 20px 14px; }
+
+/* detail */
+.xm-detail-head { display: flex; align-items: center; gap: 12px; margin: 10px 0 10px; }
+.xm-detail-id h2 { margin: 2px 0 6px; font-size: 1.25rem; }
+.xm-detail-note {
+    margin: 0 0 10px; padding: 9px 12px;
+    border-inline-start: 3px solid var(--blue); border-radius: 10px;
+    background: var(--blue-bg); color: var(--text); font-size: .78rem; line-height: 1.7;
+}
+.xm-detail-stats {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px;
+}
+.xm-detail-stats div {
+    display: grid; gap: 3px; min-width: 0; padding: 12px;
+    border: 1px solid var(--line); border-radius: 15px;
+    background: color-mix(in srgb, var(--surface) 88%, var(--bg)); text-align: center;
+}
+.xm-detail-stats div.is-strong {
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+    border-color: color-mix(in srgb, var(--danger) 30%, var(--line));
+}
+.xm-detail-stats span { color: var(--muted); font-size: .66rem; font-weight: 700; }
+.xm-detail-stats strong { font-size: .95rem; font-weight: 900; overflow-wrap: anywhere; }
+.xm-oldest { margin: 0 0 12px; color: var(--warning); font-size: .72rem; font-weight: 700; text-align: center; }
+
+.xm-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 16px; }
+.xm-actions .xm-action { padding: 8px 6px; white-space: nowrap; }
+.xm-action {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 42px; padding: 8px 12px;
+    border: 1px solid var(--line); border-radius: 13px;
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .72rem; font-weight: 800;
+    transition: transform .14s ease, border-color .14s ease, background .14s ease;
+}
+.xm-action:hover { border-color: color-mix(in srgb, var(--blue) 40%, var(--line)); }
+.xm-action:active { transform: scale(.98); }
+.xm-action.is-primary {
+    grid-column: 1 / -1;
+    min-height: 46px;
+    font-size: .82rem;
+    border: 0; border-radius: 14px; background: #172b49; color: #fff;
+}
+:root[data-theme="dark"] .xm-action.is-primary { background: color-mix(in srgb, #172b49 55%, var(--blue)); }
+.xm-action[disabled] { opacity: .55; cursor: default; box-shadow: none; }
+.xm-action.is-danger {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 34%, var(--line));
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+.xm-action.is-compact { min-height: 34px; padding: 5px 12px; font-size: .72rem; }
+
+.xm-section-title {
+    margin: 0 0 8px; font-size: .82rem; font-weight: 900; color: var(--muted);
+    letter-spacing: .02em;
+}
+.xm-ledger { display: grid; gap: 8px; }
+.xm-ledger-row {
+    display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 10px;
+    padding: 11px 12px; border: 1px solid var(--line); border-radius: 15px;
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+}
+.xm-ledger-row.is-debt { border-color: color-mix(in srgb, var(--danger) 22%, var(--line)); }
+.xm-ledger-row.is-payment {
+    border-color: color-mix(in srgb, var(--green) 26%, var(--line));
+    background: color-mix(in srgb, var(--green) 8%, var(--surface));
+}
+.xm-ledger-row.is-cancel { opacity: .8; background: color-mix(in srgb, var(--surface) 84%, var(--bg)); }
+.xm-ledger-icon {
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px;
+    background: var(--blue-bg); color: var(--blue); font-size: .78rem;
+}
+.xm-ledger-row.is-payment .xm-ledger-icon { background: color-mix(in srgb, var(--green) 18%, var(--surface)); color: var(--green); }
+.xm-ledger-row.is-cancel .xm-ledger-icon { background: color-mix(in srgb, var(--line) 40%, var(--surface)); color: var(--muted); }
+.xm-ledger-body { display: grid; gap: 3px; min-width: 0; }
+.xm-ledger-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.xm-ledger-top strong { font-size: .8rem; font-weight: 800; }
+.xm-ledger-top b { font-size: .82rem; font-weight: 900; overflow-wrap: anywhere; }
+.xm-ledger-items { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.6; overflow-wrap: anywhere; }
+.xm-ledger-meta { display: flex; gap: 8px; color: var(--muted); font-size: .66rem; font-weight: 700; }
+.xm-ledger-secondary { color: var(--muted); }
+.xm-ledger-note { margin: 0; color: var(--muted); font-size: .7rem; font-style: italic; }
+.xm-ledger-balance { display: grid; gap: 1px; text-align: center; }
+.xm-ledger-balance span { color: var(--muted); font-size: .6rem; font-weight: 700; }
+.xm-ledger-balance strong { font-size: .76rem; font-weight: 900; overflow-wrap: anywhere; }
+
+/* debts */
+.xm-debt-hero {
+    display: grid; gap: 10px; margin-bottom: 14px; padding: 16px;
+    border-radius: 20px; color: #fff;
+    background: linear-gradient(140deg, #7f1d1d, #b91c1c 55%, #dc2626);
+    box-shadow: 0 14px 30px rgba(185, 28, 28, .28);
+}
+.xm-debt-total { display: grid; gap: 3px; }
+.xm-debt-total span { font-size: .74rem; font-weight: 700; opacity: .85; }
+.xm-debt-total strong { font-size: 1.7rem; font-weight: 900; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.xm-debt-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.xm-debt-split div {
+    display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px;
+    background: rgba(255, 255, 255, .14);
+}
+.xm-debt-split span { font-size: .66rem; font-weight: 700; opacity: .85; }
+.xm-debt-split strong { font-size: .92rem; font-weight: 900; color: #fff; overflow-wrap: anywhere; }
+.xm-debt-list { display: grid; gap: 8px; }
+.xm-debt-row {
+    display: grid; grid-template-columns: 42px minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px;
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+}
+.xm-debt-body { display: grid; gap: 2px; min-width: 0; }
+.xm-debt-body strong { font-size: .86rem; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xm-debt-since { color: var(--muted); font-size: .68rem; }
+.xm-debt-amount { font-size: .92rem; font-weight: 900; color: var(--danger); text-align: end; }
+.xm-debt-pay {
+    min-width: 72px; min-height: 34px; padding: 5px 12px;
+    border: 1px solid color-mix(in srgb, var(--blue) 34%, var(--line)); border-radius: 11px;
+    background: var(--blue-bg); color: var(--blue);
+    font: inherit; font-size: .72rem; font-weight: 800;
+}
+
+/* forms */
+.xm-form { display: grid; gap: 7px; }
+.xm-form label { margin: 6px 0 0; font-size: .78rem; font-weight: 800; color: var(--text); }
+.xm-form select {
+    width: 100%; min-height: 44px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .85rem;
+}
+.xm-form select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+.xm-form input, .xm-form textarea {
+    width: 100%; min-height: 44px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .85rem;
+}
+.xm-form textarea { min-height: 62px; resize: vertical; }
+.xm-form input:focus, .xm-form textarea:focus {
+    outline: none; border-color: var(--blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent);
+}
+.xm-required { color: var(--danger); }
+.xm-optional { color: var(--muted); font-size: .66rem; font-weight: 700; }
+.xm-error { min-height: 16px; margin: 2px 0 0; color: var(--danger); font-size: .74rem; font-weight: 700; }
+.xm-error:empty { display: none; }
+.xm-pay-customer {
+    margin: 0 0 10px; padding: 9px 12px; border-radius: 12px;
+    background: color-mix(in srgb, var(--warning) 14%, var(--surface));
+    color: var(--warning); font-size: .8rem; font-weight: 800; text-align: center;
+}
+.xm-quick-amounts { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+.xm-quick-amounts button {
+    padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--blue) 26%, var(--line)); border-radius: 999px;
+    background: var(--blue-bg); color: var(--blue); font: inherit; font-size: .72rem; font-weight: 800;
+}
+
+/* amount header with the currency switch */
+.xm-amount-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.xm-amount-head label { margin: 0; }
+.xm-currency-switch {
+    display: inline-flex; align-items: center; gap: 5px;
+    min-height: 28px; padding: 2px 10px;
+    border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line)); border-radius: 999px;
+    background: var(--blue-bg); color: var(--blue);
+    font: inherit; font-size: .7rem; font-weight: 800;
+}
+.xm-currency-switch i { font-size: .68rem; }
+
+/* payment methods */
+.xm-methods-hint { margin: 0 0 12px; color: var(--muted); font-size: .74rem; line-height: 1.7; }
+.xm-method-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 6px; }
+.xm-method-form input {
+    width: 100%; min-height: 42px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .84rem;
+}
+.xm-method-list { display: grid; gap: 8px; margin-top: 10px; }
+.xm-method-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+}
+.xm-method-name { display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 800; }
+.xm-method-delete {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--danger) 34%, var(--line));
+    border-radius: 10px; background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+    color: var(--danger); font: inherit; font-size: .72rem; font-weight: 800;
+}
+.xm-ledger-method { display: inline-flex; align-items: center; gap: 4px; }
+.xm-amount-converted { font-size: .78rem; font-weight: 900; }
+.xm-amount-converted-base { color: var(--muted); font-weight: 700; }
+
+/* partial payment inside the sale screens */
+.xm-partial { display: grid; gap: 8px; margin-top: 4px; padding: 10px; border: 1px dashed color-mix(in srgb, var(--blue) 30%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--blue) 6%, var(--surface)); }
+.xm-partial-row { display: grid; gap: 4px; }
+.xm-partial-row label { font-size: .72rem; font-weight: 800; color: var(--muted); }
+.xm-partial-row input, .xm-partial-row select {
+    width: 100%; min-height: 40px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 11px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .82rem;
+}
+.xm-partial-row input:focus, .xm-partial-row select:focus { outline: none; border-color: var(--blue); }
+
+/* sale integration */
+.xm-sale-block {
+    display: grid; gap: 8px; margin: 12px 0 4px; padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--blue) 20%, var(--line)); border-radius: 16px;
+    background: color-mix(in srgb, var(--blue) 8%, var(--surface));
+}
+.xm-sale-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.xm-sale-label { color: var(--text); font-size: .78rem; font-weight: 900; }
+.xm-seg {
+    display: inline-flex; padding: 3px; border-radius: 999px;
+    background: color-mix(in srgb, var(--line) 45%, var(--surface));
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .12);
+}
+.xm-seg button {
+    min-width: 62px; min-height: 30px; padding: 4px 12px;
+    border: 0; border-radius: 999px; background: transparent;
+    color: var(--muted); font: inherit; font-size: .74rem; font-weight: 800;
+    transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.xm-seg button.is-active {
+    background: var(--surface); color: var(--text);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .18);
+}
+:root[data-theme="light"] .xm-seg button.is-active { color: #16345f; }
+.xm-sale-customer { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; }
+.xm-sale-customer select {
+    width: 100%; min-height: 42px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .82rem;
+}
+.xm-mini-add {
+    display: grid; place-items: center; width: 40px; height: 42px;
+    border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line)); border-radius: 12px;
+    background: var(--blue-bg); color: var(--blue); font-size: .8rem;
+}
+.xm-sale-hint { margin: 0; color: var(--muted); font-size: .7rem; line-height: 1.6; }
+.xm-sale-hint.is-warning { color: var(--warning); font-weight: 800; }
+
+@media (min-width: 720px) {
+    .xm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .xm-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+    .xm-head .xm-primary-pill { justify-self: end; }
+    .xm-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .xm-action.is-primary { grid-column: auto; }
+}
+
+.xm-quick-amounts button.is-settle { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); background: color-mix(in srgb, var(--green) 12%, var(--surface)); color: var(--green); }
+.xm-settle-hint { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--green) 10%, var(--surface)); color: var(--green); font-size: .72rem; font-weight: 700; line-height: 1.6; }
+
+/* Ledger cards: one self-explanatory card per movement */
+.xm-debt-cycles { display: grid; gap: 6px; padding: 0 8px 8px; }
+.xm-cycle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.xm-cycle-row strong { display: block; font-size: .78rem; font-weight: 900; }
+.xm-cycle-row span { display: block; color: var(--muted); font-size: .7rem; }
+.xm-cycle-amount { color: var(--danger); font-weight: 900; font-size: .76rem; }
+.xm-method-info { display: grid; gap: 2px; }
+.xm-method-meta { color: var(--muted); font-size: .72rem; }
+.xm-method-received { color: var(--green); font-size: .74rem; font-weight: 800; }
+.xm-method-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.xm-method-fields label { display: grid; gap: 4px; font-size: .74rem; color: var(--muted); }
+.xm-debt-actions { display: flex; gap: 6px; align-items: center; }
+.xm-debt-export { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 12px; font-size: .72rem; font-weight: 800; cursor: pointer; }
+.xm-cycle { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, var(--bg)); }
+.xm-cycle.is-open { border-color: color-mix(in srgb, var(--danger) 26%, var(--line)); }
+.xm-cycle.is-cash { border-style: dashed; }
+.xm-cycle-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.xm-cycle-head strong { display: block; font-size: .82rem; font-weight: 900; }
+.xm-cycle-head span { display: block; color: var(--muted); font-size: .72rem; margin-top: 2px; }
+.xm-cycle-toggle { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .72rem; font-weight: 800; cursor: pointer; }
+.xm-cycle-body { display: grid; gap: 8px; }
+.xm-ledger-card { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--surface) 92%, var(--bg)); }
+.xm-ledger-card.is-debt-sale { border-color: color-mix(in srgb, var(--danger) 24%, var(--line)); }
+.xm-ledger-card.is-payment { border-color: color-mix(in srgb, var(--green) 28%, var(--line)); background: color-mix(in srgb, var(--green) 7%, var(--surface)); }
+.xm-ledger-card.is-cancel { opacity: .82; }
+.xm-ledger-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.xm-ledger-badge { padding: 2px 10px; border-radius: 999px; font-size: .7rem; font-weight: 800; }
+.xm-ledger-badge.is-cash-sale { background: color-mix(in srgb, var(--green) 14%, var(--surface)); color: var(--green); }
+.xm-ledger-badge.is-debt-sale { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); color: var(--danger); }
+.xm-ledger-badge.is-partial { background: color-mix(in srgb, var(--warning) 18%, var(--surface)); color: var(--warning); }
+.xm-ledger-badge.is-payment { background: color-mix(in srgb, var(--green) 18%, var(--surface)); color: var(--green); }
+.xm-ledger-badge.is-cancel { background: color-mix(in srgb, var(--line) 45%, var(--surface)); color: var(--muted); }
+.xm-ledger-amount { font-size: .95rem; font-weight: 900; }
+.xm-ledger-amount.is-paid { color: var(--green); }
+.xm-ledger-amount.is-cash { color: var(--text); }
+.xm-ledger-amount.is-muted { color: var(--muted); text-decoration: line-through; }
+.xm-ledger-card .xm-ledger-items { margin: 0; color: var(--text); font-size: .8rem; font-weight: 700; line-height: 1.6; }
+.xm-ledger-split { margin: 0; color: var(--muted); font-size: .76rem; line-height: 1.7; }
+.xm-ledger-split strong { color: var(--text); font-weight: 900; }
+.xm-ledger-split strong.is-debt { color: var(--danger); }
+.xm-ledger-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.xm-ledger-when, .xm-ledger-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: .68rem; font-weight: 700; }
+.xm-ledger-chip { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--line) 40%, var(--surface)); }
+.xm-ledger-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--line) 80%, transparent); color: var(--muted); font-size: .7rem; font-weight: 700; }
+.xm-ledger-foot strong { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text); font-size: .78rem; font-weight: 900; }

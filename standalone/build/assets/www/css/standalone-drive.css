@@ -1,0 +1,11 @@
+.xm-drive-row {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+}
+.xm-drive-state { color: var(--muted); font-size: .78rem; }
+.xm-drive-actions { display: flex; gap: 8px; flex-wrap: wrap; }

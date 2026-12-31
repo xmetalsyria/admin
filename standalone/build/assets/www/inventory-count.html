@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="إدارة">
+    <script>
+        var themeStorageKey = 'xmetalMobAdminTheme:profit-zone-e03c6';
+        try {
+            var themePreference = localStorage.getItem(themeStorageKey) || 'system';
+            if (['system', 'light', 'dark'].indexOf(themePreference) === -1) themePreference = 'system';
+            var systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var initialTheme = themePreference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themePreference;
+            document.documentElement.dataset.themePreference = themePreference;
+            document.documentElement.dataset.theme = initialTheme;
+            document.querySelector('meta[name="theme-color"]').content = initialTheme === 'dark' ? '#0b1220' : '#f4f7fb';
+        } catch (error) {
+            console.warn('Unable to restore saved theme preference.', error);
+        }
+    </script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <title>جرد المخزون - إدارة</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
+    <link rel="stylesheet" href="css/mob-admin.css?v=bulk-confirmation-header-match-11">
+    <link rel="stylesheet" href="css/inventory-count.css?v=inventory-count-fast-feedback-2">
+</head>
+<body class="mob-admin-page inventory-count-page">
+    <header class="inventory-count-header">
+        <a class="inventory-count-brand" href="index.html">
+            <img src="icons/icon-180.png" alt="">
+            <span><strong>إدارة</strong><small>جرد المخزون</small></span>
+        </a>
+        <a class="inventory-count-back" href="index.html"><i class="fas fa-arrow-right" aria-hidden="true"></i><span>العودة للتطبيق</span></a>
+    </header>
+
+    <main class="inventory-count-main">
+        <section class="inventory-count-loading" id="inventoryAuthLoading" aria-live="polite">
+            <span class="inventory-count-spinner" aria-hidden="true"></span>
+            <strong>جارٍ استعادة جلسة التطبيق...</strong>
+        </section>
+
+        <section class="inventory-count-app" id="inventoryCountApp" hidden>
+            <p class="inventory-count-error" id="inventoryCountError" role="alert" hidden></p>
+
+            <section class="inventory-count-home" id="inventoryCountHome" hidden>
+                <div class="inventory-count-home-card">
+                    <span class="inventory-count-home-icon"><i class="fas fa-warehouse" aria-hidden="true"></i></span>
+                    <h2>جرد المخزون</h2>
+                    <div class="inventory-count-setup" id="inventoryCountSetup">
+                        <fieldset class="inventory-count-choice-group">
+                            <legend id="inventoryCountModeLegend">نوع الجرد</legend>
+                            <div class="inventory-count-mode-picker" id="inventoryCountModePicker">
+                                <button class="app-select-trigger inventory-count-mode-trigger" id="inventoryCountModeTrigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="inventoryCountModeMenu" aria-labelledby="inventoryCountModeLegend inventoryCountModeValue">
+                                    <i class="fas fa-list-check" aria-hidden="true"></i>
+                                    <span class="app-select-value" id="inventoryCountModeValue">أبجديًا</span>
+                                </button>
+                                <div class="app-select-menu inventory-count-mode-menu" id="inventoryCountModeMenu" role="listbox" aria-labelledby="inventoryCountModeLegend" hidden>
+                                    <button class="app-select-option inventory-count-picker-option inventory-count-mode-option" type="button" role="option" data-inventory-mode="alphabetical" aria-selected="true">
+                                        <i class="fas fa-arrow-down-a-z" aria-hidden="true"></i>
+                                        <span class="inventory-count-picker-option-text"><strong>حسب الترتيب الأبجدي</strong><small>جرد كامل حسب الترتيب الأبجدي</small></span>
+                                        <span class="app-select-option-check" aria-hidden="true">✓</span>
+                                    </button>
+                                    <button class="app-select-option inventory-count-picker-option inventory-count-mode-option" type="button" role="option" data-inventory-mode="category" aria-selected="false">
+                                        <i class="fas fa-tags" aria-hidden="true"></i>
+                                        <span class="inventory-count-picker-option-text"><strong>حسب الفئة</strong><small>اختيار فئة محددة لجردها</small></span>
+                                        <span class="app-select-option-check" aria-hidden="true">✓</span>
+                                    </button>
+                                    <button class="app-select-option inventory-count-picker-option inventory-count-mode-option" type="button" role="option" data-inventory-mode="location" aria-selected="false">
+                                        <i class="fas fa-location-dot" aria-hidden="true"></i>
+                                        <span class="inventory-count-picker-option-text"><strong>حسب المكان</strong><small>تجميع المنتجات حسب الأماكن المسجلة</small></span>
+                                        <span class="app-select-option-check" aria-hidden="true">✓</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="inventory-count-category-picker" id="inventoryCountCategoryPicker" hidden>
+                                <span id="inventoryCountCategoryLabel">الفئة المراد جردها</span>
+                                <div class="inventory-count-category-control" id="inventoryCountCategoryControl">
+                                    <button class="app-select-trigger" id="inventoryCountCategoryTrigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="inventoryCountCategoryMenu" aria-labelledby="inventoryCountCategoryLabel inventoryCountCategoryValue">
+                                        <i class="fas fa-tags" aria-hidden="true"></i>
+                                        <span class="app-select-value" id="inventoryCountCategoryValue">اختر الفئة</span>
+                                    </button>
+                                    <div class="app-select-menu inventory-count-category-menu" id="inventoryCountCategoryMenu" role="listbox" aria-labelledby="inventoryCountCategoryLabel" hidden></div>
+                                </div>
+                            </div>
+                            <div class="inventory-count-filter-picker" id="inventoryCountLetterPicker">
+                                <span id="inventoryCountLetterLabel">الحرف المراد جرده</span>
+                                <div class="inventory-count-filter-control" id="inventoryCountLetterControl">
+                                    <button class="app-select-trigger" id="inventoryCountLetterTrigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="inventoryCountLetterMenu" aria-labelledby="inventoryCountLetterLabel inventoryCountLetterValue" disabled>
+                                        <i class="fas fa-font" aria-hidden="true"></i>
+                                        <span class="app-select-value" id="inventoryCountLetterValue">جميع الحروف</span>
+                                    </button>
+                                    <div class="app-select-menu inventory-count-filter-menu" id="inventoryCountLetterMenu" role="listbox" aria-labelledby="inventoryCountLetterLabel" hidden></div>
+                                </div>
+                            </div>
+                            <div class="inventory-count-filter-picker" id="inventoryCountLocationPicker" hidden>
+                                <span id="inventoryCountLocationLabel">المكان المراد جرده</span>
+                                <div class="inventory-count-filter-control" id="inventoryCountLocationControl">
+                                    <button class="app-select-trigger" id="inventoryCountLocationTrigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="inventoryCountLocationMenu" aria-labelledby="inventoryCountLocationLabel inventoryCountLocationValue" disabled>
+                                        <i class="fas fa-location-dot" aria-hidden="true"></i>
+                                        <span class="app-select-value" id="inventoryCountLocationValue">جميع الأماكن</span>
+                                    </button>
+                                    <div class="app-select-menu inventory-count-filter-menu" id="inventoryCountLocationMenu" role="listbox" aria-labelledby="inventoryCountLocationLabel" hidden></div>
+                                </div>
+                            </div>
+                        </fieldset>
+                        <fieldset class="inventory-count-choice-group">
+                            <legend id="inventoryCountScopeLegend">ما المنتجات التي تريد جردها؟</legend>
+                            <div class="inventory-count-scope-picker" id="inventoryCountScopePicker">
+                                <button class="app-select-trigger inventory-count-scope-trigger" id="inventoryCountScopeTrigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="inventoryCountScopeMenu" aria-labelledby="inventoryCountScopeLegend inventoryCountScopeValue">
+                                    <i class="fas fa-box-open" aria-hidden="true"></i>
+                                    <span class="app-select-value" id="inventoryCountScopeValue">المتوفرة فقط</span>
+                                </button>
+                                <div class="app-select-menu inventory-count-scope-menu" id="inventoryCountScopeMenu" role="listbox" aria-labelledby="inventoryCountScopeLegend" hidden>
+                                    <button class="app-select-option inventory-count-picker-option inventory-count-scope-option" type="button" role="option" data-inventory-scope-option="available" aria-selected="true">
+                                        <i class="fas fa-box-open" aria-hidden="true"></i>
+                                        <span class="inventory-count-picker-option-text"><strong>المنتجات المتوفرة فقط</strong><small>استبعاد المنتجات منتهية الكمية</small></span>
+                                        <span class="app-select-option-check" aria-hidden="true">✓</span>
+                                    </button>
+                                    <button class="app-select-option inventory-count-picker-option inventory-count-scope-option" type="button" role="option" data-inventory-scope-option="all" aria-selected="false">
+                                        <i class="fas fa-boxes-stacked" aria-hidden="true"></i>
+                                        <span class="inventory-count-picker-option-text"><strong>جميع المنتجات المسجلة</strong><small>جميع المنتجات المتوفرة والمنتهية الكمية</small></span>
+                                        <span class="app-select-option-check" aria-hidden="true">✓</span>
+                                    </button>
+                                    <button class="app-select-option inventory-count-picker-option inventory-count-scope-option" type="button" role="option" data-inventory-scope-option="zero" aria-selected="false">
+                                        <i class="fas fa-box" aria-hidden="true"></i>
+                                        <span class="inventory-count-picker-option-text"><strong>المنتجات المنتهية الكمية فقط</strong><small>مراجعة المنتجات المنتهية الكمية</small></span>
+                                        <span class="app-select-option-check" aria-hidden="true">✓</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </fieldset>
+                    </div>
+                    <button class="primary-button inventory-count-start-button" id="inventoryStartButton" type="button"><i class="fas fa-play" aria-hidden="true"></i> بدء جرد جديد</button>
+                </div>
+                <div class="inventory-count-sessions" id="inventoryOpenSessions" hidden>
+                    <h2>جلسات غير مكتملة</h2>
+                    <div id="inventorySessionList"></div>
+                    <p>لا يمكن بدء جرد جديد قبل استكمال الجلسة السابقة أو إلغائها.</p>
+                </div>
+                <div class="inventory-count-sessions inventory-count-history" id="inventoryCountHistory" hidden>
+                    <h2>سجل عمليات الجرد</h2>
+                    <div id="inventoryCountHistoryList"></div>
+                </div>
+            </section>
+
+            <section class="inventory-count-work" id="inventoryCountWork" hidden>
+                <div class="inventory-count-summary" id="inventoryCountSummary"></div>
+                <article class="inventory-count-product-card" id="inventoryCountProduct"></article>
+                <div class="inventory-count-progress">
+                    <div class="inventory-count-progress-label"><strong id="inventoryProgressText"></strong><span id="inventoryProgressPercent"></span></div>
+                    <div class="inventory-count-progress-track"><span id="inventoryProgressBar"></span></div>
+                </div>
+            </section>
+
+            <section class="inventory-count-review" id="inventoryCountReview" hidden>
+                <div class="inventory-count-summary" id="inventoryReviewSummary"></div>
+                <div class="inventory-count-review-card">
+                    <span class="inventory-count-review-icon"><i class="fas fa-magnifying-glass-chart" aria-hidden="true"></i></span>
+                    <h2>مراجعة نتائج الجرد</h2>
+                    <p id="inventoryReviewDescription"></p>
+                    <div class="inventory-count-differences" id="inventoryCountDifferences"></div>
+                    <button class="primary-button inventory-count-apply-button" id="inventoryApplyButton" type="button"><i class="fas fa-check-double" aria-hidden="true"></i> اعتماد الجرد وتحديث المخزون</button>
+                </div>
+            </section>
+
+            <section class="inventory-count-applying" id="inventoryCountApplying" hidden>
+                <span class="inventory-count-spinner" aria-hidden="true"></span>
+                <h2 id="inventoryApplyingTitle">اعتماد التغييرات</h2>
+                <p id="inventoryApplyingText">تُحفظ التغييرات بشكل آمن، ويمكن استكمال العملية إذا انقطع الاتصال.</p>
+                <button class="primary-button" id="inventoryResumeApply" type="button" hidden>استكمال الاعتماد</button>
+            </section>
+
+            <section class="inventory-count-completed" id="inventoryCountCompleted" hidden>
+                <span class="inventory-count-completed-icon"><i class="fas fa-circle-check" aria-hidden="true"></i></span>
+                <h2>اكتمل الجرد</h2>
+                <p id="inventoryCompletedDescription"></p>
+                <div class="inventory-count-summary" id="inventoryCompletedSummary"></div>
+                <button class="primary-button" id="inventoryStartAnother" type="button"><i class="fas fa-rotate" aria-hidden="true"></i> بدء جرد جديد</button>
+            </section>
+        </section>
+    </main>
+
+    <dialog class="inventory-count-confirm-dialog" id="inventoryApplyDialog" aria-labelledby="inventoryApplyDialogTitle">
+        <span class="inventory-count-dialog-icon"><i class="fas fa-shield-halved" aria-hidden="true"></i></span>
+        <h2 id="inventoryApplyDialogTitle">اعتماد نتائج الجرد؟</h2>
+        <p id="inventoryApplyDialogDescription"></p>
+        <div class="inventory-count-dialog-actions">
+            <button class="secondary-button" id="inventoryCancelApply" type="button">مراجعة مرة أخرى</button>
+            <button class="primary-button" id="inventoryConfirmApply" type="button">نعم، اعتمد الجرد</button>
+        </div>
+    </dialog>
+    <script src="js/guest-local-store.js?v=guest-inventory-sessions-1"></script>
+    <script src="js/firebase-shim.js"></script>
+    <script src="js/firestore-online-writes.js?v=account-gate-removal-1"></script>
+    <script src="js/mob-admin-helpers.js?v=rack-number-normalization-1"></script>
+    <script src="js/inventory-count-helpers.js?v=inventory-count-filters-2"></script>
+    <script src="js/inventory-count.js?v=inventory-count-fast-feedback-4"></script>
+</body>
+</html>

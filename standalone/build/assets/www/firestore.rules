@@ -1,0 +1,127 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAnonymousUser() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function isRegisteredUser() {
+      return isSignedIn() && !isAnonymousUser();
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.uid == 'BTuawNTXPaZrbSgFt9CswCgLgV92';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function validCloudinarySettings() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['enabled', 'cloudName', 'uploadPreset', 'updatedAt'])
+        && data.keys().hasAll(['enabled', 'cloudName', 'uploadPreset', 'updatedAt'])
+        && data.enabled is bool
+        && data.cloudName is string
+        && data.cloudName.size() <= 128
+        && data.uploadPreset is string
+        && data.uploadPreset.size() <= 128
+        && data.updatedAt == request.time
+        && (!data.enabled
+          || (data.cloudName.matches('^[a-zA-Z0-9][a-zA-Z0-9-]*$')
+            && data.uploadPreset.matches('^[a-zA-Z0-9_-]+$')));
+    }
+
+    match /users/{userId} {
+      allow get: if isAdmin() || (isOwner(userId) && isRegisteredUser());
+      allow list: if isOwner(userId) && isRegisteredUser();
+      allow write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/settings/cloudinary {
+      allow read: if isAdmin() || (isOwner(userId) && isRegisteredUser());
+      allow create, update: if isAdmin() && validCloudinarySettings();
+      allow delete: if isAdmin();
+    }
+
+    match /system_settings/cloudinary {
+      allow get: if isAdmin() || isRegisteredUser();
+      allow create, update: if isAdmin() && validCloudinarySettings();
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId}/{document=**} {
+      allow read: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/{collection}/{documentId} {
+      allow read: if isOwner(userId) && isRegisteredUser();
+      allow write: if isOwner(userId)
+        && isRegisteredUser()
+        && collection in ['settings', 'currencySettings', 'categorySettings', 'stats']
+        && !(collection == 'settings' && documentId == 'cloudinary');
+    }
+
+    match /users/{userId}/items/{itemId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/sales/{saleId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/categories/{categoryId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/activityLog/{logId} {
+      allow read, create, update, delete: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/purchaseInvoices/{invoiceId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/purchaseOrders/{orderId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/balanceVerifications/{recordId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/balanceVerifications/{recordId}/details/{detailId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/inventoryCountSessions/{sessionId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/customers/{customerId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/customerMovements/{movementId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/paymentMethods/{methodId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /users/{userId}/inventoryCountSessions/{sessionId}/entries/{entryId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

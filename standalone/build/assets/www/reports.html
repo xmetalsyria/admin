@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1220">
+    <title>تحليلات المبيعات - إدارة</title>
+    <script>
+        var themeStorageKey = 'xmetalMobAdminTheme:profit-zone-e03c6';
+        try {
+            var themePreference = localStorage.getItem(themeStorageKey) || 'system';
+            var systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var initialTheme = themePreference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themePreference;
+            document.documentElement.dataset.theme = initialTheme;
+        } catch (error) {}
+    </script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
+    <link rel="stylesheet" href="css/mob-admin.css?v=reports-shell-1">
+    <link rel="stylesheet" href="css/reports.css?v=reports-dashboard-pro-3">
+</head>
+<body class="reports-page">
+    <header class="reports-header">
+        <a class="reports-brand" href="index.html" id="reportsBackLink">
+            <img src="icons/icon-180.png" alt="">
+            <span><strong>إدارة</strong><small>تحليلات المبيعات</small></span>
+        </a>
+        <div class="reports-header-actions">
+            <button class="reports-icon-button" id="reportsRefreshButton" type="button" title="تحديث البيانات" aria-label="تحديث البيانات"><i class="fas fa-arrows-rotate" aria-hidden="true"></i></button>
+            <button class="reports-icon-button" id="reportsExportButton" type="button" title="تصدير CSV" aria-label="تصدير CSV"><i class="fas fa-download" aria-hidden="true"></i></button>
+            <a class="reports-back" href="index.html" id="reportsBackAction"><i class="fas fa-arrow-right" aria-hidden="true"></i><span>العودة للتطبيق</span></a>
+        </div>
+    </header>
+
+    <main class="reports-main">
+        <section class="reports-loading" id="reportsLoading" aria-live="polite">
+            <span class="reports-spinner" aria-hidden="true"></span>
+            <strong>جارٍ استعادة جلسة الحساب وتحليل البيانات...</strong>
+        </section>
+
+        <section class="reports-app" id="reportsApp" hidden>
+            <div class="reports-toolbar">
+                <div>
+                    <p class="reports-eyebrow">مركز التحليل التجاري</p>
+                    <h1>ملخص الأداء والمبيعات</h1>
+                </div>
+                <div class="reports-period-picker" aria-label="الفترة الزمنية">
+                    <button type="button" data-period="today">اليوم</button>
+                    <button type="button" data-period="week" class="is-active">7 أيام</button>
+                    <button type="button" data-period="month">الشهر</button>
+                    <button type="button" data-period="year">السنة</button>
+                    <button type="button" data-period="all">الكل</button>
+                </div>
+            </div>
+
+            <p class="reports-error" id="reportsError" role="alert" hidden></p>
+            <div class="reports-update-line"><span id="reportsUpdatedAt">—</span><span id="reportsRecordCount">—</span></div>
+
+            <nav class="reports-tabs" aria-label="أقسام التحليلات">
+                <button type="button" data-report-tab="overview" class="is-active" aria-selected="true">النظرة العامة</button>
+                <button type="button" data-report-tab="trends" aria-selected="false">الاتجاهات والأيام</button>
+                <button type="button" data-report-tab="products" aria-selected="false">المنتجات</button>
+                <button type="button" data-report-tab="comparison" aria-selected="false">المقارنات والنمو</button>
+            </nav>
+
+            <section class="reports-tab-panel" data-report-panel="overview">
+                <section class="reports-kpis" id="reportsKpis" aria-label="المؤشرات الرئيسية"></section>
+                <p class="reports-data-quality" id="reportsDataQuality" role="status" hidden></p>
+                <section class="reports-stock-section">
+                    <div class="reports-section-heading"><div><p>قيمة وحالة المخزون الحالي</p><h2>المخزون ورأس المال</h2></div><span class="reports-stock-asof" id="reportsStockAsOf">القيم المالية بالدولار الأمريكي ($)</span></div>
+                    <div class="reports-stock-kpis" id="reportsStockKpis" aria-label="ملخص المخزون"></div>
+                </section>
+                <section class="reports-grid reports-overview-grid">
+                    <article class="reports-panel reports-panel-padding">
+                        <div class="reports-panel-heading"><div><p>نقاط الأداء</p><h2>أبرز النتائج</h2></div></div>
+                        <div id="reportsHighlights"></div>
+                    </article>
+                    <article class="reports-panel reports-panel-padding">
+                        <div class="reports-panel-heading"><div><p>النتائج حسب الفترة</p><h2>أفضل وأسوأ الأيام</h2></div></div>
+                        <div class="reports-day-cards" id="reportsDayCards"></div>
+                    </article>
+                </section>
+            </section>
+
+            <section class="reports-tab-panel" data-report-panel="trends" hidden>
+                <article class="reports-panel reports-trend-panel">
+                    <div class="reports-panel-heading">
+                        <div><p>اتجاه النشاط</p><h2>المبيعات والأرباح</h2></div>
+                        <div class="reports-chart-legend"><span class="legend-revenue">المبيعات</span><span class="legend-profit">الربح</span></div>
+                    </div>
+                    <div class="reports-chart-wrap"><canvas id="reportsTrendChart" role="img" aria-label="مخطط اتجاه المبيعات والأرباح"></canvas></div>
+                </article>
+            </section>
+
+            <section class="reports-tab-panel" data-report-panel="products" hidden>
+                <div class="reports-grid">
+                    <article class="reports-panel reports-panel-padding">
+                        <div class="reports-panel-heading">
+                            <div><p>ترتيب المبيعات</p><h2>أكثر المنتجات مبيعًا</h2></div>
+                            <select id="reportsProductSort" aria-label="ترتيب جدول المنتجات">
+                                <option value="quantity">حسب الكمية</option>
+                                <option value="revenue">حسب المبيعات</option>
+                                <option value="profit">حسب الربح</option>
+                                <option value="margin">حسب الهامش</option>
+                            </select>
+                        </div>
+                        <div class="reports-bar-chart" id="reportsProductChart"></div>
+                    </article>
+                    <article class="reports-panel reports-table-panel">
+                        <div class="reports-panel-heading reports-table-heading">
+                            <div><p>تفاصيل شاملة</p><h2>أداء المنتجات</h2></div>
+                            <label class="reports-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input id="reportsProductSearch" type="search" placeholder="بحث عن منتج"></label>
+                        </div>
+                        <div class="reports-table-wrap">
+                            <table class="reports-table">
+                                <thead><tr><th>المنتج</th><th data-sort="quantity">الكمية <i class="fas fa-sort"></i></th><th data-sort="revenue">المبيعات <i class="fas fa-sort"></i></th><th data-sort="profit">الربح <i class="fas fa-sort"></i></th><th data-sort="margin">الهامش <i class="fas fa-sort"></i></th><th data-sort="transactions">العمليات <i class="fas fa-sort"></i></th><th data-sort="averagePrice">متوسط السعر <i class="fas fa-sort"></i></th></tr></thead>
+                                <tbody id="reportsProductTable"></tbody>
+                            </table>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="reports-tab-panel" data-report-panel="comparison" hidden>
+                <section class="reports-grid">
+                    <article class="reports-panel reports-comparison-panel"><div class="reports-panel-heading"><div><p>مقارنة ذكية</p><h2>الفترة الحالية مقابل السابقة</h2></div></div><div class="reports-comparison" id="reportsComparison"></div></article>
+                    <article class="reports-panel reports-growth-panel"><div class="reports-panel-heading"><div><p>مؤشر النمو</p><h2>نمو الأرباح والمبيعات</h2></div></div><div class="reports-growth" id="reportsGrowth"></div></article>
+                </section>
+            </section>
+        </section>
+    </main>
+    <script src="js/mob-admin-helpers.js?v=reports-profit-helpers-1"></script>
+    <script src="js/reports-helpers.js?v=reports-helpers-2"></script>
+    <script src="js/guest-local-store.js?v=reports-guest-store-1"></script>
+    <script src="js/firebase-shim.js"></script>
+    <script src="js/reports.js?v=reports-dashboard-pro-4"></script>
+</body>
+</html>
