@@ -338,7 +338,10 @@
     function methodCurrency(method) {
         if (!method) return 'both';
         if (method.isDefault) return 'both';
-        return method.currency === 'secondary' ? 'secondary' : 'primary';
+        if (method.currency === 'secondary') return 'secondary';
+        if (method.currency === 'primary') return 'primary';
+        // Methods created before the currency model took whatever came in.
+        return 'both';
     }
 
     function methodCurrencyLabel(method) {
