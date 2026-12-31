@@ -9559,7 +9559,9 @@
 
     function salePaymentBadge(sale) {
         var type = sale && sale.paymentType;
-        if (!type || !sale.customerId) return '<span class="sale-pay-badge is-none">بدون زبون</span>';
+        // The badge describes how the sale was paid; a missing linked customer is
+        // already shown on the customer line, so it must not override the method.
+        if (!type) return '<span class="sale-pay-badge is-none">بدون زبون</span>';
         if (type === 'debt') return '<span class="sale-pay-badge is-debt">آجل</span>';
         if (type === 'partial') return '<span class="sale-pay-badge is-partial">جزئي</span>';
         return '<span class="sale-pay-badge is-cash">كاش</span>';
