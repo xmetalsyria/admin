@@ -25,21 +25,18 @@ delete propagation each proven with a throwaway document; sign-out returns to
 the device copy with data intact. Merge logic unit-tested: 22 assertions in
 `test/sync-unit.js` (run `node test/sync-unit.js`).
 
-## Still to do
-1. Push to GitHub Pages. Needs the user's GitHub authorization (device flow:
-   `https://github.com/login/device`, Firebase CLI client id `178c6fc778ccc68e1d6a`,
-   scope `public_repo`). Then
-   `git push https://x-access-token:<token>@github.com/xmetalsyria/admin.git main`.
-   The Pages workflow `.github/workflows/deploy-pages.yml` builds on push.
-2. Deploy `firestore.rules` to project `profit-zone-e03c6`. New accounts are
-   denied by the rules currently running in the project (the committed rules
-   allow any signed-in non-anonymous user to their own data). Needs the user's
-   Google authorization, e.g. `npm i -g firebase-tools`,
-   `firebase login --no-localhost`, `firebase deploy --only firestore:rules`.
-3. Re-verify on the live URL after deploy: open without login, menu label,
-   sign in with the account, merge dialog, sync line, sign out.
+## Deployed
+- GitHub Pages: `main` at `4ba586b`, both workflows green, verified on
+  https://xmetalsyria.github.io/admin/ (opens without login, empty device copy,
+  «تسجيل الدخول» in the menu, sign-in pulls the account data, sign-out returns
+  to the device copy).
+- Firestore rules: `firestore.rules` deployed to `profit-zone-e03c6`
+  (release `cloud.firestore` -> ruleset `958d41ae-eb9f-4355-aeeb-257b2c27634d`).
+  New accounts work; each account only reaches its own `users/{uid}/**`.
 
 ## Known limits
 - Product images added while signed out stay on that device (Storage is
   disabled in the project; images go through Cloudinary only when signed in).
 - While signed in and offline the app keeps its previous read-only behaviour.
+- The first-login question only appears when both sides hold real records;
+  settings documents, sale counters and activity entries do not count.
