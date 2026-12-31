@@ -53,6 +53,7 @@
         },
         pendingDeleteId: '',
         receiptMovements: [],
+        receiptSales: [],
         editingMethodId: '',
         statementPages: [],
         statementCustomerId: '',
@@ -456,11 +457,27 @@
         }
     }
 
+    // Receipts per method are summed from the records themselves: sales carry what
+    // was taken at the counter (cash and the paid part of a partial sale), and the
+    // settlement movements carry what came in later. A sale that is not linked to
+    // a customer still went into a drawer, so sales are read directly.
     function methodReceipts(methodId) {
         var bucket = { primary: 0, secondary: 0 };
-        (state.receiptMovements || []).forEach(function (movement) {
-            var id = movement.methodId || (movement.kind === 'sale' ? defaultPaymentMethodId() : '');
+        (state.receiptSales || []).forEach(function (sale) {
+            if (!sale || sale.status === 'cancelled') return;
+            var id = sale.paymentMethodId || defaultPaymentMethodId();
             if (id !== methodId) return;
+            var currency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
+            var type = sale.paymentType || 'cash';
+            if (type === 'cash') {
+                bucket[currency] += num(sale.totalAmount);
+            } else if (type === 'partial') {
+                bucket[currency] += num(sale.paidAmount);
+            }
+        });
+        (state.receiptMovements || []).forEach(function (movement) {
+            if ((movement.kind || 'sale') !== 'payment') return;
+            if ((movement.methodId || '') !== methodId) return;
             movementReceived(movement, bucket);
         });
         return bucket;
@@ -468,10 +485,16 @@
 
     async function loadReceiptMovements() {
         try {
-            var snapshot = await collection(MOVEMENTS).limit(3000).get();
+            var snapshot = await collection(MOVEMENTS).where('kind', '==', 'payment').limit(3000).get();
             state.receiptMovements = snapshot.docs.map(function (doc) { return doc.data(); });
         } catch (error) {
             state.receiptMovements = state.receiptMovements || [];
+        }
+        try {
+            var salesSnapshot = await collection('sales').limit(3000).get();
+            state.receiptSales = salesSnapshot.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data()); });
+        } catch (error) {
+            state.receiptSales = state.receiptSales || [];
         }
         renderPaymentMethods();
     }
