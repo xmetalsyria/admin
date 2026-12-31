@@ -62,10 +62,18 @@ Sweep at 390 px (phone) and 1280 px (desktop), light and dark.
 | Currency panel / Categories / Category assignment | clean |
 | Product edit + delete | clean |
 
-### Open finding
+### Fixed findings
 
-- **Payment badge wording**: the invoice record shows «الزبون: زبون تجريبي بدون زبون». The badge reads `sale.paymentType`, which the invoice save path never writes, so it always falls back to «بدون زبون». Removed the customer-link condition (26b2a95) but the real fix is to persist the chosen payment type on the invoice sale and render كاش/آجل/جزئي from it.
-- Minor: the last hint line in the invoice payment card («البيع نقدًا دون ربط زبون») sits on the card edge and looks clipped until scrolled; needs a little bottom padding.
+- **Payment badge** (root cause): `paymentType` was written on the sale only inside `applyMovement`, i.e. only when a linked customer existed; an unlinked sale left the document without payment data and the badge fell back to «بدون زبون». Now `recordSalePaymentFields` writes `paymentType`, paid and due on the sale itself for both the invoice and quick-sale paths, and records the method only when the user picked one (so receipt totals keep their previous attribution). Commit 4e55ef4, live.
+  - Verified live: cash invoice with a typed name → `paymentType: cash, paid 150, due 0`, badge «كاش»; debt invoice with a linked customer → `paymentType: debt, paid 0, due 150`, customer balance 150, badge «آجل».
+- **Analytics period bar** clipped «اليوم» on a 390 px screen → now a scrolling flex row (b0f21d1), measured: last button ends at 204 px, bar ends at 384 px.
+- **Profile modal in guest mode** showed account + password sections → hidden with an explanatory note (339de7e), verified: sections hidden, save hidden, note shown.
+- **Dialog title focus box** over «بيانات المستخدم» → removed (887788b).
+- **Sale invoice footer** overflowed the screen (393 px footer) → payment block moved into the scrollable body; footer is now 136 px (20f491d).
+
+### Open, cosmetic
+
+- The last hint line in the invoice payment card («البيع نقدًا دون ربط زبون») sits on the card edge until scrolled; needs a little bottom padding.
 
 ### Second pass (company, profile, analytics)
 
