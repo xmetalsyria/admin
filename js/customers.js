@@ -753,6 +753,26 @@
         };
     }
 
+    // A sale with no linked customer leaves no movement, so the sale document
+    // itself must carry how it was paid; the sales list shows that as the badge.
+    async function recordSalePaymentFields(saleId, prefix, paymentType, total, saleCurrency) {
+        if (!saleId) return;
+        var selection = state.selection[prefix] || {};
+        var split = paymentSplit(prefix, paymentType, total, saleCurrency);
+        var payload = {
+            paymentType: paymentType,
+            paidAmount: round2(split.paid),
+            dueAmount: round2(total - split.paid)
+        };
+        // Only record the method when the user actually picked one, so receipt
+        // totals keep attributing unlinked cash sales to the default method.
+        if (selection.methodId) {
+            payload.paymentMethodId = split.methodId;
+            payload.paymentMethodName = split.methodName;
+        }
+        await collection('sales').doc(saleId).set(payload, { merge: true });
+    }
+
     async function recordInvoiceSale(invoice, previousInvoice) {
         if (!invoice || !invoice.saleId) return;
         if (invoice.status === 'cancelled') return;
@@ -763,16 +783,17 @@
         var paymentType = selection.dirty ? selection.type : (existing ? (existing.paymentType || 'cash') : 'cash');
         selection.dirty = false;
 
-        if (!customerId) {
-            if (existing) await removeMovement(movementId);
-            return;
-        }
         var saleCurrency = invoice.saleCurrency === 'secondary' ? 'secondary' : 'primary';
         var saleRate = num(invoice.exchangeRateAtSale) || displayCurrency().rate || 0;
         var totalPrimary = round2(num(invoice.totalAmount));
         var total = saleCurrency === 'secondary'
             ? roundAmount('secondary', totalPrimary * saleRate)
             : roundAmount('primary', totalPrimary);
+        if (!customerId) {
+            if (existing) await removeMovement(movementId);
+            await recordSalePaymentFields(invoice.saleId, 'invoice', paymentType, total, saleCurrency);
+            return;
+        }
         var split = paymentSplit('invoice', paymentType, total, saleCurrency);
         await applyMovement({
             id: movementId,
@@ -812,16 +833,17 @@
         var paymentType = selection.dirty ? selection.type : (existing ? (existing.paymentType || 'cash') : 'cash');
         selection.dirty = false;
 
-        if (!customerId) {
-            if (existing) await removeMovement(movementId);
-            return;
-        }
         var saleCurrency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
         var saleRate = num(sale.exchangeRateAtSale) || displayCurrency().rate || 0;
         var totalPrimary = round2(num(sale.totalAmount));
         var total = saleCurrency === 'secondary'
             ? roundAmount('secondary', totalPrimary * saleRate)
             : roundAmount('primary', totalPrimary);
+        if (!customerId) {
+            if (existing) await removeMovement(movementId);
+            await recordSalePaymentFields(sale.saleId, 'sale', paymentType, total, saleCurrency);
+            return;
+        }
         var split = paymentSplit('sale', paymentType, total, saleCurrency);
         await applyMovement({
             id: movementId,
