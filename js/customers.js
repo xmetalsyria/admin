@@ -1300,7 +1300,7 @@
         '        </select></label>',
         '        <label>العملة<select id="xmMethodCurrency">',
         '          <option value="primary">$ (الأساسية)</option>',
-        '          <option value="secondary">العملة الثانية</option>',
+        '          <option value="secondary">' + escapeHtml(displayCurrency().name) + '</option>',
         '        </select></label>',
         '      </div>',
         '      <button class="xm-primary-pill" type="submit">إضافة</button>',

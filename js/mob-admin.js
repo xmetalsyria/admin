@@ -1490,6 +1490,13 @@
         var displaySelect = $('defaultPriceDisplayCurrency');
         displaySelect.disabled = !enabled;
         displaySelect.querySelector('option[value="secondary"]').textContent = name;
+        var invoiceDisplaySelect = $('invoiceDisplayCurrencySelect');
+        if (invoiceDisplaySelect) {
+            var invoiceSecondary = invoiceDisplaySelect.querySelector('option[value="secondary"]');
+            if (invoiceSecondary) invoiceSecondary.textContent = name + ' فقط';
+            var invoiceBoth = invoiceDisplaySelect.querySelector('option[value="both"]');
+            if (invoiceBoth) invoiceBoth.textContent = 'الاثنان معًا';
+        }
         displaySelect.querySelector('option[value="both"]').textContent = 'الأساسية والثانوية (' + name + ')';
         var secondPriceEnabled = $('secondSalePriceEnabled').checked;
         var secondPriceMode = $('secondSalePriceMode').value;
