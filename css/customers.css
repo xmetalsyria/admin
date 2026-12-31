@@ -452,6 +452,11 @@
 .xm-cycle-row strong { display: block; font-size: .78rem; font-weight: 900; }
 .xm-cycle-row span { display: block; color: var(--muted); font-size: .7rem; }
 .xm-cycle-amount { color: var(--danger); font-weight: 900; font-size: .76rem; }
+.xm-method-info { display: grid; gap: 2px; }
+.xm-method-meta { color: var(--muted); font-size: .72rem; }
+.xm-method-received { color: var(--green); font-size: .74rem; font-weight: 800; }
+.xm-method-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.xm-method-fields label { display: grid; gap: 4px; font-size: .74rem; color: var(--muted); }
 .xm-debt-actions { display: flex; gap: 6px; align-items: center; }
 .xm-debt-export { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 12px; font-size: .72rem; font-weight: 800; cursor: pointer; }
 .xm-cycle { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, var(--bg)); }
