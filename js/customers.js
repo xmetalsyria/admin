@@ -2313,8 +2313,13 @@
         if (invoiceForm && !el('invoiceCustomerBlock')) {
             var invoiceHolder = document.createElement('div');
             invoiceHolder.innerHTML = saleBlockHtml('invoice', 'الدفع والزبون');
-            var totals = invoiceForm.querySelector('.bulk-confirmation-total-summary');
-            if (totals && totals.parentNode) totals.parentNode.insertBefore(invoiceHolder.firstChild, totals.nextSibling);
+            // Keep the payment block inside the scrollable invoice body: in the
+            // footer it doubled the footer height and pushed the action buttons
+            // off the bottom of a phone screen.
+            var linesHost = invoiceForm.querySelector('#invoiceSaleLines');
+            var productsContent = invoiceForm.querySelector('.invoice-sale-products-content');
+            if (linesHost && linesHost.parentNode) linesHost.parentNode.insertBefore(invoiceHolder.firstChild, linesHost.nextSibling);
+            else if (productsContent) productsContent.appendChild(invoiceHolder.firstChild);
             else invoiceForm.appendChild(invoiceHolder.firstChild);
         }
         var saleForm = el('saleForm');
