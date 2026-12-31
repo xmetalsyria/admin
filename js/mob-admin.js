@@ -15311,8 +15311,9 @@
     $('userProfileButton').addEventListener('click', async function () {
         var user = auth && auth.currentUser;
         renderAccountProfile(user);
-        applyProfileAccountVisibility(user);
         openModal('userProfileModal');
+        applyProfileAccountVisibility(user);
+        setTimeout(function () { applyProfileAccountVisibility(user); }, 250);
         if (user) {
             await persistPendingRegistrationProfile(user);
             await loadAccountProfile(user, true);
