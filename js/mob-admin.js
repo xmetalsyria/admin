@@ -16235,3 +16235,39 @@
         }
     });
 }());
+
+/* Guest/local mode: the device user has no account, so the account and password
+   sections of the user-data window are hidden (independent of how the modal opens). */
+(function () {
+    'use strict';
+    function applyProfileVisibility() {
+        var modal = document.getElementById('userProfileModal');
+        if (!modal) return;
+        var auth = window.firebaseAuth;
+        var localOnly = !(auth && auth.currentUser);
+        Array.prototype.forEach.call(modal.querySelectorAll('.account-settings-section'), function (section) {
+            section.hidden = localOnly;
+        });
+        Array.prototype.forEach.call(modal.querySelectorAll('[data-modal-save]'), function (button) {
+            button.hidden = localOnly;
+        });
+        var note = modal.querySelector('.account-local-note');
+        if (localOnly && !note) {
+            note = document.createElement('p');
+            note.className = 'account-local-note';
+            note.textContent = 'هذه النسخة تعمل محليًا على هذا الجهاز، فلا يوجد حساب ولا كلمة مرور. تُحفظ بياناتك داخل التطبيق نفسه.';
+            var area = modal.querySelector('.account-content-area') || modal;
+            area.insertBefore(note, area.firstChild);
+        }
+        if (note) note.hidden = !localOnly;
+    }
+    document.addEventListener('click', function (event) {
+        var target = event.target;
+        if (target && target.closest && target.closest('#userProfileButton')) {
+            window.setTimeout(applyProfileVisibility, 150);
+            window.setTimeout(applyProfileVisibility, 600);
+        }
+    }, true);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyProfileVisibility);
+    else applyProfileVisibility();
+})();
