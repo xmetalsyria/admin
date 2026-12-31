@@ -1308,7 +1308,7 @@
                 '<article class="xm-ledger-card ' + badgeClass + '">',
                 '  <header class="xm-ledger-head">',
                 '    <span class="xm-ledger-badge ' + badgeClass + '">' + label + '</span>',
-                '    <b class="xm-ledger-amount ' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' +
+                '    <b class="xm-ledger-amount ' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : (movement.paymentType === 'cash' ? 'is-cash' : 'is-debt')) + '">' +
                     (isPayment ? '−' : '') + escapeHtml(amountText) + '</b>',
                 '  </header>',
                 itemsText ? '  <p class="xm-ledger-items">' + itemsText + '</p>' : '',

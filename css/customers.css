@@ -459,6 +459,9 @@
 .xm-ledger-badge.is-payment { background: color-mix(in srgb, var(--green) 18%, var(--surface)); color: var(--green); }
 .xm-ledger-badge.is-cancel { background: color-mix(in srgb, var(--line) 45%, var(--surface)); color: var(--muted); }
 .xm-ledger-amount { font-size: .95rem; font-weight: 900; }
+.xm-ledger-amount.is-paid { color: var(--green); }
+.xm-ledger-amount.is-cash { color: var(--text); }
+.xm-ledger-amount.is-muted { color: var(--muted); text-decoration: line-through; }
 .xm-ledger-card .xm-ledger-items { margin: 0; color: var(--text); font-size: .8rem; font-weight: 700; line-height: 1.6; }
 .xm-ledger-split { margin: 0; color: var(--muted); font-size: .76rem; line-height: 1.7; }
 .xm-ledger-split strong { color: var(--text); font-weight: 900; }
