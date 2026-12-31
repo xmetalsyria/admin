@@ -15908,6 +15908,7 @@
         };
     }
 
+    var accountSyncStarting = false;
     async function handleAccountSyncState(user) {
         var current = user || (auth && auth.currentUser);
         if (!current || !current.uid) return;
@@ -15923,10 +15924,12 @@
             return;
         }
         if (mergeDialogPending) return;
+        if (accountSyncStarting) return;
         if (sync.isRunning() && sync.status().accountUid === current.uid) {
             updateSyncStatusLine();
             return;
         }
+        accountSyncStarting = true;
         try {
             var settings = syncConfigFor(current);
             if (!settings) return;
@@ -15942,6 +15945,8 @@
         } catch (error) {
             console.warn('Unable to start account sync:', error);
             updateSyncStatusLine();
+        } finally {
+            accountSyncStarting = false;
         }
     }
 

@@ -30,7 +30,13 @@
         balanceVerifications: ['details'],
         inventoryCountSessions: ['entries']
     };
-    var COUNTED_COLLECTIONS = ['items', 'sales', 'categories', 'purchaseInvoices', 'purchaseOrders', 'activityLog'];
+    var COUNTED_COLLECTIONS = ['items', 'sales', 'categories', 'purchaseInvoices', 'purchaseOrders'];
+    // Only real shop records count when deciding whether a side is "populated".
+    // Settings documents, sale counters and the activity log are written automatically
+    // by the app, so counting them would make an empty account look full and ask the
+    // user a question that has no real content behind it.
+    var RECORD_COLLECTIONS = ['items', 'sales', 'categories', 'purchaseInvoices', 'purchaseOrders',
+        'balanceVerifications', 'inventoryCountSessions'];
     var SHADOW_KEY = 'local-sync-shadow-v1';
     var BACKUP_KEY_PREFIX = 'local-sync-backup-';
     var BATCH_LIMIT = 400;
@@ -465,16 +471,40 @@
         return syncPromise;
     }
 
+    function isRecordDocument(collection, data) {
+        if (!data) return false;
+        if (collection === 'sales') return Boolean(data.saleId) && data.type !== 'sale-counter';
+        if (collection === 'purchaseInvoices' || collection === 'purchaseOrders') {
+            return Boolean(data.recordType || data.items || data.serialNumber || data.invoiceId);
+        }
+        return true;
+    }
+
+    function countRecords(map) {
+        var total = 0;
+        map.forEach(function (value, key) {
+            var parts = key.split('/');
+            if (RECORD_COLLECTIONS.indexOf(parts[0]) === -1) return;
+            if (isRecordDocument(parts[0], value)) total += 1;
+        });
+        return total;
+    }
+
     async function inspect() {
         var localMap = await readLocalAll();
         var cloudMap = await readCloudAll();
+        var localRecords = countRecords(localMap);
+        var cloudRecords = countRecords(cloudMap);
+        var firstSync = !shadow.initialized || shadow.accountUid !== config.accountUid;
         return {
             localCount: localMap.size,
             cloudCount: cloudMap.size,
+            localRecords: localRecords,
+            cloudRecords: cloudRecords,
             localCollections: countByCollection(localMap),
             cloudCollections: countByCollection(cloudMap),
             hasShadow: Boolean(shadow.initialized) && shadow.accountUid === config.accountUid,
-            needsDecision: (!shadow.initialized || shadow.accountUid !== config.accountUid) && localMap.size > 0 && cloudMap.size > 0
+            needsDecision: firstSync && localRecords > 0 && cloudRecords > 0
         };
     }
 
