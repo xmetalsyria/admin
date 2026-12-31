@@ -15286,9 +15286,32 @@
         }
     }
     $('accountMenuButton').addEventListener('click', openAccountModal);
+    function applyProfileAccountVisibility(user) {
+        // The device user has no account: hide the account and password sections.
+        var localOnly = !user;
+        var modal = $('userProfileModal');
+        if (!modal) return;
+        Array.prototype.forEach.call(modal.querySelectorAll('.account-settings-section'), function (section) {
+            section.hidden = localOnly;
+        });
+        Array.prototype.forEach.call(modal.querySelectorAll('[data-modal-save]'), function (button) {
+            button.hidden = localOnly;
+        });
+        var note = modal.querySelector('.account-local-note');
+        if (localOnly && !note) {
+            note = document.createElement('p');
+            note.className = 'account-local-note';
+            note.textContent = 'هذه النسخة تعمل محليًا على هذا الجهاز، فلا يوجد حساب ولا كلمة مرور. تُحفظ بياناتك داخل التطبيق نفسه.';
+            var area = modal.querySelector('.account-content-area') || modal;
+            area.insertBefore(note, area.firstChild);
+        }
+        if (note) note.hidden = !localOnly;
+    }
+
     $('userProfileButton').addEventListener('click', async function () {
         var user = auth && auth.currentUser;
         renderAccountProfile(user);
+        applyProfileAccountVisibility(user);
         openModal('userProfileModal');
         if (user) {
             await persistPendingRegistrationProfile(user);

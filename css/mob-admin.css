@@ -3582,3 +3582,14 @@ body input[type="number"]::-webkit-outer-spin-button {
 .modal-dialog-title:focus-visible {
     outline: none;
 }
+
+.account-local-note {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-soft, #f6f8fb);
+    color: var(--muted);
+    font-size: .82rem;
+    line-height: 1.7;
+}

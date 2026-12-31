@@ -516,9 +516,14 @@
     .reports-back { width: 42px; padding: 0; }
     .reports-toolbar { align-items: stretch; flex-direction: column; }
     .reports-period-picker {
-        grid-template-columns: repeat(5, minmax(58px, 1fr));
+        display: flex;
+        gap: 4px;
         overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
     }
+    .reports-period-picker::-webkit-scrollbar { display: none; }
+    .reports-period-picker button { flex: 0 0 auto; }
     .reports-period-picker button { padding-inline: 7px; }
     .reports-tabs { top: 62px; }
     .reports-grid { grid-template-columns: 1fr; }
