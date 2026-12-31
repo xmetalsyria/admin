@@ -1247,7 +1247,10 @@
                 '<span>لا حركات بعد. أول بيع مرتبط بهذا الزبون سيظهر هنا.</span></div>';
             return;
         }
-        host.innerHTML = state.ledger.map(function (movement) {
+        host.innerHTML = renderLedgerGroups();
+    }
+
+    function ledgerCardHtml(movement) {
             var kind = movement.kind || 'sale';
             var isPayment = kind === 'payment';
             var isCancel = kind === 'cancel';
@@ -1326,7 +1329,64 @@
                 '  <footer class="xm-ledger-foot"><span>الرصيد بعدها</span><strong>' + balanceText + '</strong></footer>',
                 '</article>'
             ].join('');
-        }).join('');
+    }
+
+    // Movements are grouped into debt cycles: everything since the last full
+    // settlement forms the open cycle, and each settled round becomes an
+    // archive that can still be opened, viewed and exported.
+    function ledgerCycles(movements) {
+        var cycles = [];
+        var current = null;
+        movements.slice().reverse().forEach(function (movement) {
+            if (isCashSaleMovement(movement)) return;
+            if (!current) {
+                current = { number: cycles.length + 1, movements: [], openedAt: num(movement.timestamp), closedAt: null };
+            }
+            current.movements.push(movement);
+            var after = movement.balancesAfter || {};
+            var remaining = num(after.primary) + num(after.secondary);
+            if (Math.abs(remaining) < 0.004) {
+                current.closedAt = num(movement.timestamp);
+                cycles.push(current);
+                current = null;
+            }
+        });
+        if (current) cycles.push(current);
+        return cycles;
+    }
+
+    function isCashSaleMovement(movement) {
+        return (movement.kind || 'sale') === 'sale' && movement.paymentType === 'cash';
+    }
+
+    function cycleHeaderHtml(cycle) {
+        var open = !cycle.closedAt;
+        return '<header class="xm-cycle-head">' +
+            '<div><strong>دورة ' + numberText(cycle.number) + (open ? ' — جارية' : ' — مغلقة') + '</strong>' +
+            '<span>' + formatDay(cycle.openedAt) + (cycle.closedAt ? ' ← ' + formatDay(cycle.closedAt) : '') +
+            ' · ' + numberText(cycle.movements.length) + ' حركة</span></div>' +
+            '<button type="button" class="xm-cycle-toggle" data-xm-cycle-toggle="' + numberText(cycle.number) + '">' +
+            (open ? 'إخفاء' : 'عرض') + '</button></header>';
+    }
+
+    function renderLedgerGroups() {
+        var cycles = ledgerCycles(state.ledger);
+        var cash = state.ledger.filter(isCashSaleMovement);
+        var html = [];
+        cycles.slice().reverse().forEach(function (cycle) {
+            var open = !cycle.closedAt;
+            html.push('<section class="xm-cycle' + (open ? ' is-open' : ' is-archived') + '" data-xm-cycle="' + numberText(cycle.number) + '">');
+            html.push(cycleHeaderHtml(cycle));
+            html.push('<div class="xm-cycle-body"' + (open ? '' : ' hidden') + '>');
+            html.push(cycle.movements.slice().reverse().map(ledgerCardHtml).join(''));
+            html.push('</div></section>');
+        });
+        if (cash.length) {
+            html.push('<section class="xm-cycle is-cash"><header class="xm-cycle-head"><div><strong>حركات نقدية</strong>' +
+                '<span>' + numberText(cash.length) + ' حركة — خارج دورات الدين</span></div></header>' +
+                '<div class="xm-cycle-body">' + cash.map(ledgerCardHtml).join('') + '</div></section>');
+        }
+        return html.join('');
     }
 
     // ------------------------------------------------------------ debts
@@ -2034,6 +2094,16 @@
             if (edit) {
                 var customer = state.customers.find(function (entry) { return entry.id === edit.getAttribute('data-xm-edit'); });
                 openCustomerForm(customer || null);
+                return;
+            }
+            var toggle = event.target.closest('[data-xm-cycle-toggle]');
+            if (toggle) {
+                var section = toggle.closest('.xm-cycle');
+                var body = section ? section.querySelector('.xm-cycle-body') : null;
+                if (body) {
+                    body.hidden = !body.hidden;
+                    toggle.textContent = body.hidden ? 'عرض' : 'إخفاء';
+                }
                 return;
             }
             var jump = event.target.closest('[data-xm-jump-settle]');

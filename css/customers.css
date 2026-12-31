@@ -447,6 +447,14 @@
 .xm-settle-hint { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--green) 10%, var(--surface)); color: var(--green); font-size: .72rem; font-weight: 700; line-height: 1.6; }
 
 /* Ledger cards: one self-explanatory card per movement */
+.xm-cycle { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, var(--bg)); }
+.xm-cycle.is-open { border-color: color-mix(in srgb, var(--danger) 26%, var(--line)); }
+.xm-cycle.is-cash { border-style: dashed; }
+.xm-cycle-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.xm-cycle-head strong { display: block; font-size: .82rem; font-weight: 900; }
+.xm-cycle-head span { display: block; color: var(--muted); font-size: .72rem; margin-top: 2px; }
+.xm-cycle-toggle { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .72rem; font-weight: 800; cursor: pointer; }
+.xm-cycle-body { display: grid; gap: 8px; }
 .xm-ledger-card { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--surface) 92%, var(--bg)); }
 .xm-ledger-card.is-debt-sale { border-color: color-mix(in srgb, var(--danger) 24%, var(--line)); }
 .xm-ledger-card.is-payment { border-color: color-mix(in srgb, var(--green) 28%, var(--line)); background: color-mix(in srgb, var(--green) 7%, var(--surface)); }
