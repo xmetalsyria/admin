@@ -634,9 +634,9 @@
             methodId: split.methodId,
             methodName: split.methodName,
             paymentCurrency: paymentType === 'partial' ? split.currency : 'primary',
-            paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
-            paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
-            paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
+            paymentAmount: split.paid,
+            paymentExchangeRate: null,
+            paymentCurrencyName: '',
             currency: saleCurrency,
             saleCurrency: saleCurrency,
             saleExchangeRate: saleRate || null,
@@ -688,9 +688,9 @@
             methodId: split.methodId,
             methodName: split.methodName,
             paymentCurrency: paymentType === 'partial' ? split.currency : 'primary',
-            paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
-            paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
-            paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
+            paymentAmount: split.paid,
+            paymentExchangeRate: null,
+            paymentCurrencyName: '',
             currency: saleCurrency,
             saleCurrency: saleCurrency,
             saleExchangeRate: saleRate || null,
@@ -746,7 +746,7 @@
         var amount = round2(value);
         var text = currency === 'secondary'
             ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(amount))
-            : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Math.round(amount * 100) / 100);
+            : new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.round(amount * 100) / 100);
         return text + ' ' + currencyUnit(currency);
     }
 
@@ -1247,44 +1247,79 @@
             var kind = movement.kind || 'sale';
             var isPayment = kind === 'payment';
             var isCancel = kind === 'cancel';
-            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
+            var isPartial = !isPayment && !isCancel && movement.paymentType === 'partial';
+            var label = isPayment ? 'سداد'
+                : isCancel ? 'إلغاء بيع'
+                : isPartial ? 'بيع جزئي'
+                : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي');
+            var badgeClass = isPayment ? 'is-payment' : isCancel ? 'is-cancel' : isPartial ? 'is-partial' : (movement.paymentType === 'debt' ? 'is-debt-sale' : 'is-cash-sale');
             var icon = isPayment ? 'fa-hand-holding-dollar' : isCancel ? 'fa-rotate-left' : 'fa-cart-shopping';
+            var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
+
             var items = Array.isArray(movement.items) ? movement.items : [];
             var itemsText = items.map(function (item) {
-                return escapeHtml(item.name) + (num(item.quantity) > 1 ? ' × ' + num(item.quantity) : '');
+                var quantity = num(item.quantity);
+                return escapeHtml(item.name) + (quantity > 1 ? ' × ' + numberText(quantity) : '');
             }).join(' · ');
-            var methodText = movement.methodName
-                ? '<span class="xm-ledger-method"><i class="fas fa-wallet" aria-hidden="true"></i>' + escapeHtml(movement.methodName) + '</span>'
-                : '';
-            var movementCurrency = movement.currency === 'secondary' ? 'secondary' : 'primary';
-            var amountCell;
+
+            // Amount: what actually changed hands, in the currency it happened in.
+            var amountText;
             if (isPayment) {
-                amountCell = movement.appliedCurrency && movement.appliedCurrency !== movementCurrency
-                    ? '<span class="xm-amount-converted" dir="rtl">' +
-                        escapeHtml(amountIn(movement.receivedCurrency || movementCurrency, num(movement.receivedAmount))) +
-                        ' <span class="xm-amount-converted-base">= ' + escapeHtml(amountIn(movement.appliedCurrency, Math.abs(num(movement.appliedDelta)))) + '</span></span>'
-                    : escapeHtml(amountIn(movementCurrency, num(movement.paidDelta)));
+                amountText = movement.appliedCurrency && movement.appliedCurrency !== currency
+                    ? amountIn(movement.receivedCurrency || currency, num(movement.receivedAmount)) +
+                      ' = ' + amountIn(movement.appliedCurrency, Math.abs(num(movement.appliedDelta)))
+                    : amountIn(currency, num(movement.paidDelta));
             } else {
-                amountCell = escapeHtml(amountIn(movementCurrency, Math.abs(num(movement.totalDelta))));
+                amountText = amountIn(currency, Math.abs(num(movement.totalDelta)));
             }
-            var balanceSnapshot = movement.balancesAfter || {};
-            var balanceForRow = balanceSnapshot[movementCurrency] !== undefined
-                ? num(balanceSnapshot[movementCurrency])
-                : num(movement.balanceAfter);
+
+            // Partial sales spell out paid, total and remaining.
+            var splitLine = '';
+            if (isPartial) {
+                var paid = Math.abs(num(movement.paidDelta));
+                var total = Math.abs(num(movement.totalDelta));
+                var remaining = Math.abs(num(movement.balanceDelta));
+                splitLine = '<p class="xm-ledger-split">دُفع <strong>' + escapeHtml(amountIn(currency, paid)) + '</strong>' +
+                    ' من أصل <strong>' + escapeHtml(amountIn(currency, total)) + '</strong>' +
+                    ' — المتبقي <strong class="is-debt">' + escapeHtml(amountIn(currency, remaining)) + '</strong></p>';
+            }
+
+            var methodChip = movement.methodName
+                ? '<span class="xm-ledger-chip"><i class="fas fa-wallet" aria-hidden="true"></i>' + escapeHtml(movement.methodName) + '</span>'
+                : '';
+            var invoiceChip = num(movement.invoiceNumber)
+                ? '<span class="xm-ledger-chip"><i class="fas fa-file-invoice" aria-hidden="true"></i>فاتورة ' + numberText(num(movement.invoiceNumber)) + '</span>'
+                : '';
+
+            var after = movement.balancesAfter || {};
+            var balanceText = CURRENCIES.filter(function (code) {
+                var value = after[code] !== undefined ? num(after[code]) : (code === currency ? num(movement.balanceAfter) : 0);
+                return Math.abs(value) > 0.004;
+            }).map(function (code) {
+                var value = after[code] !== undefined ? num(after[code]) : num(movement.balanceAfter);
+                return '<span>' + escapeHtml(amountIn(code, value)) + '</span>';
+            }).join('');
+            if (!balanceText) balanceText = '<span>' + escapeHtml(amountIn(currency, 0)) + '</span>';
+
             return [
-                '<article class="xm-ledger-row ' + (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : (movement.paymentType === 'debt' ? 'is-debt' : 'is-cash')) + '">',
-                '  <span class="xm-ledger-icon"><i class="fas ' + icon + '" aria-hidden="true"></i></span>',
-                '  <div class="xm-ledger-body">',
-                '    <div class="xm-ledger-top"><strong>' + label + (num(movement.invoiceNumber) ? ' · ' + num(movement.invoiceNumber) : '') + '</strong>',
-                '      <b class="' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' + (isPayment ? '−' : '') + amountCell + '</b></div>',
-                itemsText ? '    <p class="xm-ledger-items">' + itemsText + '</p>' : '',
-                '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span>' + methodText + '</div>',
-                movement.closesBalance && num(movement.settlementDifference) !== 0
-                    ? '    <p class="xm-ledger-note">إقفال الدين بالكامل؛ فرق التقريب ' + escapeHtml(amountIn(movement.appliedCurrency || movementCurrency, Math.abs(num(movement.settlementDifference)))) + '</p>'
-                    : '',
-                movement.note ? '    <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
+                '<article class="xm-ledger-card ' + badgeClass + '">',
+                '  <header class="xm-ledger-head">',
+                '    <span class="xm-ledger-badge ' + badgeClass + '">' + label + '</span>',
+                '    <b class="xm-ledger-amount ' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' +
+                    (isPayment ? '−' : '') + escapeHtml(amountText) + '</b>',
+                '  </header>',
+                itemsText ? '  <p class="xm-ledger-items">' + itemsText + '</p>' : '',
+                splitLine,
+                '  <div class="xm-ledger-facts">',
+                '    <span class="xm-ledger-when"><i class="fas fa-clock" aria-hidden="true"></i>' + formatDate(movement.timestamp) + '</span>',
+                methodChip,
+                invoiceChip,
                 '  </div>',
-                '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + escapeHtml(amountIn(movementCurrency, balanceForRow)) + '</strong></span>',
+                movement.closesBalance && num(movement.settlementDifference) !== 0
+                    ? '  <p class="xm-ledger-note">إقفال الدين بالكامل؛ فرق التقريب ' + escapeHtml(amountIn(movement.appliedCurrency || currency, Math.abs(num(movement.settlementDifference)))) + '</p>'
+                    : '',
+                movement.note ? '  <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
+                '  <footer class="xm-ledger-foot"><span>الرصيد بعدها</span><strong>' + balanceText + '</strong></footer>',
                 '</article>'
             ].join('');
         }).join('');

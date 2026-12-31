@@ -1,0 +1,23 @@
+const {open,signIn}=require('./lib2');
+(async()=>{
+  const {b,page,errors}=await open({width:390,height:844});
+  page.on('dialog',d=>d.accept());
+  page.on('console',m=>{ if(m.type()==='error') console.log('CONSOLE', m.text().slice(0,200)); });
+  await signIn(page,'test@xmetal.com','123456');
+  const cid=await page.evaluate(()=>window.XMetalCustomers.customers()[0].id);
+  await page.evaluate(()=>document.querySelector('[data-sell-item="p1"]').click());
+  await page.waitForTimeout(1300);
+  const price=await page.evaluate(()=>document.getElementById('salePrice').value);
+  await page.click('#saleCustomerBlock [data-xm-pay-type="partial"]'); await page.waitForTimeout(400);
+  await page.selectOption('#saleCustomerSelect', cid); await page.waitForTimeout(500);
+  await page.fill('#salePartialAmount','10'); await page.waitForTimeout(400);
+  await page.click('#saleForm button[type="submit"]'); await page.waitForTimeout(1200);
+  const warn=await page.$('.below-cost-confirm-save');
+  console.log('WARN', Boolean(warn), 'PRICE', price);
+  if(warn) await warn.click();
+  await page.waitForTimeout(4000);
+  const st=await page.evaluate(()=>({err:document.getElementById('saleError').textContent, open:!document.getElementById('saleModal').hidden}));
+  console.log('AFTER', JSON.stringify(st));
+  console.log('ERRORS', errors.slice(0,4));
+  await b.close(); process.exit(0);
+})();
