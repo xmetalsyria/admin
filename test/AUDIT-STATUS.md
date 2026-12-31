@@ -18,6 +18,11 @@ Run: 2026-12-31 21:04–21:39 (tested on https://xmetalsyria.github.io/admin/, g
 | Purchase order | 3 pcs, expected 300 $; save says «تم حفظ الطلبية … دون تغيير المخزون أو المبيعات», stock stays 20; history shows «طلبية شراء رقم 1 · 1 صنف · 3 قطع · 300 $» with معاينة/تعديل/حذف |
 | Currency modes | Secondary «ل.س» at 15,000: product card converts 100 $ → 1,500,000 ل.س and 150 $ → 2,250,000 ل.س exactly; defaults switch to the secondary currency |
 | Categories | «تفعيل الفئات» → tabs «إضافة وإدارة الفئات» / «إضافة منتجات إلى فئة»; added «بطاريات» → «0 منتج · تمت إضافة الفئة» |
+| Category assignment | Picked «بطاريات», ticked the product, saved → «تم تحديث منتجات الفئة»; home shows a «بطاريات 1» filter chip and the card line «الفئة: بطاريات» |
+| Product edit | The product name is the edit trigger (`[data-edit-product]`); sale price 150 → 160 enabled «حفظ التعديل»; card updated (margin 60 %) |
+| Product delete | Two-step: «حذف» → warning «سيتم حذف المنتج "بطارية 12V" نهائيًا» → «تأكيد الحذف» → 0 products, «لا توجد منتجات متاحة» |
+| Themes | `#themeModeSelect` switches dark ⇄ light live, no errors |
+| Balance log (guest) | FIXED: `js/balance-verification.js` resolves the active user as the signed-in account OR the local device uid. Save → «تم حفظ عملية التحقق بنجاح», list shows the record, detail shows all six values + equation + edit/delete, and it survives a reload. Commit ada51ed (main), cherry-picked to standalone-apk 5c92d31 and shipped in APK badb04b7 |
 
 ## Findings
 
@@ -26,9 +31,11 @@ Run: 2026-12-31 21:04–21:39 (tested on https://xmetalsyria.github.io/admin/, g
 
 ## Still to verify
 
-- Product edit and delete: clicking the product card body does not open an editor; find the control (pencil / long-press / «تعديل») and prove edit + delete with stock and ledger effects.
-- Assign products to a category (tab «إضافة منتجات إلى فئة») and confirm the filter/count updates.
-- Dark and light mode screenshots of the final screens.
+- Nothing functional outstanding in guest mode. Left: a signed-in pass on test@xmetal.com (the same flows with a real account) and a final read-through of the screens for polish.
+
+## Blocker
+
+- **Deployment**: `git push` fails with `could not read Username for 'https://github.com'` — the environment has no GitHub credentials. Fix committed locally on main (ada51ed). Vault request raised for a fine-grained PAT on xmetalsyria/admin (Contents: read and write).
 
 ## Test harness
 
