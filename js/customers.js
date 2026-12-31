@@ -323,7 +323,7 @@
 
     // ------------------------------------------------------- payment methods
 
-    var seedingDefaultMethod = false;
+    var migratingMethods = false;
 
     function methodTypeId(method) {
         var type = method && method.type;
@@ -336,14 +336,11 @@
         return match ? match.label : 'نقدي';
     }
 
-    // 'both' is only allowed for the default drawer; everything else takes one currency.
+    // Every method takes exactly one currency. Methods created before this rule
+    // (currency 'both' or missing) are migrated to the primary currency once.
     function methodCurrency(method) {
-        if (!method) return 'both';
-        if (method.isDefault) return 'both';
-        if (method.currency === 'secondary') return 'secondary';
-        if (method.currency === 'primary') return 'primary';
-        // Methods created before the currency model took whatever came in.
-        return 'both';
+        if (!method) return 'primary';
+        return method.currency === 'secondary' ? 'secondary' : 'primary';
     }
 
     function methodCurrencyLabel(method) {
@@ -362,27 +359,37 @@
         return id ? '' : DEFAULT_METHOD_NAME;
     }
 
+    // There is no default method any more; the oldest method is only what the
+    // pickers preselect when the user has not chosen one.
     function defaultPaymentMethodId() {
-        var fallback = state.paymentMethods.find(function (entry) { return entry.isDefault; }) ||
-            state.paymentMethods[0];
-        return fallback ? fallback.id : DEFAULT_METHOD_ID;
+        var ordered = state.paymentMethods.slice().sort(function (a, b) {
+            return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
+        });
+        var first = ordered[0];
+        return first ? first.id : DEFAULT_METHOD_ID;
     }
 
-    async function seedDefaultMethod() {
-        if (seedingDefaultMethod) return;
-        seedingDefaultMethod = true;
+    // Old methods carried 'both' (or no currency). Give each of them one currency
+    // so no method can ever take two currencies again.
+    async function migrateMethodCurrencies() {
+        if (migratingMethods) return;
+        migratingMethods = true;
         try {
-            await collection(METHODS).doc(DEFAULT_METHOD_ID).set({
-                name: DEFAULT_METHOD_NAME,
-                type: 'cash',
-                currency: 'both',
-                isDefault: true,
-                createdAt: Date.now()
-            }, { merge: true });
+            var legacy = state.paymentMethods.filter(function (method) {
+                return method.currency !== 'primary' && method.currency !== 'secondary';
+            });
+            for (var index = 0; index < legacy.length; index += 1) {
+                var method = legacy[index];
+                await collection(METHODS).doc(method.id).set({
+                    currency: method.currency === 'secondary' ? 'secondary' : 'primary',
+                    isDefault: false,
+                    migratedAt: Date.now()
+                }, { merge: true });
+            }
         } catch (error) {
-            console.error('Unable to create the default payment method:', error);
+            console.error('Unable to migrate payment method currencies:', error);
         } finally {
-            seedingDefaultMethod = false;
+            migratingMethods = false;
         }
     }
 
@@ -399,7 +406,6 @@
             name: value,
             type: typeId,
             currency: currencyId,
-            isDefault: false,
             createdAt: Date.now()
         });
         return value;
@@ -415,8 +421,7 @@
         });
         if (duplicate) throw new Error('هذه الطريقة موجودة مسبقًا.');
         var typeId = METHOD_TYPES.some(function (entry) { return entry.id === type; }) ? type : methodTypeId(method);
-        var patch = { name: value, type: typeId, updatedAt: Date.now() };
-        if (!method.isDefault) patch.currency = currency === 'secondary' ? 'secondary' : 'primary';
+        var patch = { name: value, type: typeId, currency: currency === 'secondary' ? 'secondary' : 'primary', updatedAt: Date.now() };
         await collection(METHODS).doc(id).set(patch, { merge: true });
         return value;
     }
@@ -424,7 +429,6 @@
     async function deletePaymentMethod(id) {
         var method = state.paymentMethods.find(function (entry) { return entry.id === id; });
         if (!method) return;
-        if (method.isDefault) throw new Error('طريقة «' + method.name + '» افتراضية ولا يمكن حذفها.');
         var usedMovement = await collection(MOVEMENTS).where('methodId', '==', id).limit(1).get();
         if (!usedMovement.empty) throw new Error('هذه الطريقة مستخدمة في عمليات سابقة، لا يمكن حذفها.');
         var usedSale = await collection('sales').where('paymentMethodId', '==', id).limit(1).get();
@@ -508,6 +512,8 @@
     }
 
     function renderPaymentMethods() {
+        var currencyField = el('xmMethodCurrencyField');
+        if (currencyField) currencyField.hidden = !displayCurrency().enabled;
         var list = el('xmMethodList');
         if (!list) return;
         if (!state.paymentMethods.length) {
@@ -522,16 +528,14 @@
             }).map(function (code) { return amountIn(code, received[code]); }).join(' · ');
             return '<div class="xm-method-row">' +
                 '<div class="xm-method-info">' +
-                '<span class="xm-method-name">' + escapeHtml(method.name) +
-                (method.isDefault ? '<span class="xm-badge is-clear">افتراضية</span>' : '') + '</span>' +
+                '<span class="xm-method-name">' + escapeHtml(method.name) + '</span>' +
                 '<span class="xm-method-meta">' + escapeHtml(methodTypeLabel(method)) + ' · ' + escapeHtml(methodCurrencyLabel(method)) + '</span>' +
                 '<span class="xm-method-received">المقبوض: ' + (receivedText || '0') + '</span>' +
                 '</div>' +
                 '<div class="xm-method-actions">' +
-                '<button type="button" class="xm-method-delete" data-xm-method-edit="' + escapeHtml(method.id) + '">تعديل</button>' +
-                (method.isDefault ? '' :
-                    '<button type="button" class="xm-method-delete" data-xm-method-delete="' + escapeHtml(method.id) + '">' +
-                    '<i class="fas fa-trash" aria-hidden="true"></i> حذف</button>') +
+                '<button type="button" class="xm-method-edit" data-xm-method-edit="' + escapeHtml(method.id) + '">تعديل</button>' +
+                '<button type="button" class="xm-method-delete" data-xm-method-delete="' + escapeHtml(method.id) + '">' +
+                '<i class="fas fa-trash" aria-hidden="true"></i> حذف</button>' +
                 '</div>' +
                 '</div>';
         }).join('');
@@ -1186,10 +1190,9 @@
                 state.paymentMethods = snapshot.docs.map(function (doc) {
                     return Object.assign({ id: doc.id }, doc.data());
                 }).sort(function (a, b) {
-                    if (Boolean(a.isDefault) !== Boolean(b.isDefault)) return a.isDefault ? -1 : 1;
                     return num(a.createdAt) - num(b.createdAt);
                 });
-                if (!state.paymentMethods.length) seedDefaultMethod();
+                migrateMethodCurrencies();
                 renderPaymentMethods();
                 renderSaleBlocks();
                 if (!el('xmPaymentModal').hidden) renderPaymentForm();
@@ -1290,21 +1293,26 @@
         '    <div class="xm-body">',
         '    <header class="xm-head"><div><p class="eyebrow">التحصيل</p><h2 id="xmPaymentMethodsTitle">طرق الدفع</h2></div></header>',
         '    <p class="xm-methods-hint">هذه الطرق تظهر عند تسجيل سداد أو بيع جزئي، وتُسجَّل مع كل عملية.</p>',
-        '    <form id="xmMethodForm" class="xm-method-form" novalidate>',
-        '      <input id="xmMethodName" type="text" maxlength="40" placeholder="مثال: شام كاش" autocomplete="off">',
-        '      <div class="xm-method-fields">',
-        '        <label>النوع<select id="xmMethodType">',
-        '          <option value="cash">نقدي</option>',
-        '          <option value="bank">بنك</option>',
-        '          <option value="wallet">محفظة إلكترونية</option>',
-        '        </select></label>',
-        '        <label>العملة<select id="xmMethodCurrency">',
-        '          <option value="primary">$ (الأساسية)</option>',
-        '          <option value="secondary">' + escapeHtml(displayCurrency().name) + '</option>',
-        '        </select></label>',
-        '      </div>',
-        '      <button class="xm-primary-pill" type="submit">إضافة</button>',
-        '    </form>',
+        '    <section class="xm-method-card">',
+        '      <div class="xm-method-card-head"><strong>إضافة طريقة دفع</strong><span>لكل طريقة عملة واحدة فقط</span></div>',
+        '      <form id="xmMethodForm" class="xm-method-form" novalidate>',
+        '        <label class="xm-field xm-field--wide"><span>اسم الطريقة</span>',
+        '          <input id="xmMethodName" type="text" maxlength="40" placeholder="مثال: شام كاش" autocomplete="off"></label>',
+        '        <div class="xm-method-fields">',
+        '          <label class="xm-field"><span>النوع</span><select id="xmMethodType">',
+        '            <option value="cash">نقدي</option>',
+        '            <option value="bank">بنك</option>',
+        '            <option value="wallet">محفظة إلكترونية</option>',
+        '          </select></label>',
+        '          <label class="xm-field" id="xmMethodCurrencyField"><span>العملة</span><select id="xmMethodCurrency">',
+        '            <option value="primary">$ (الأساسية)</option>',
+        '            <option value="secondary">' + escapeHtml(displayCurrency().name) + '</option>',
+        '          </select></label>',
+        '        </div>',
+        '        <button class="xm-primary-pill xm-method-submit" type="submit">',
+        '          <i class="fas fa-plus" aria-hidden="true"></i> إضافة الطريقة</button>',
+        '      </form>',
+        '    </section>',
         '    <p class="xm-error" id="xmMethodError" role="alert"></p>',
         '    <div class="xm-method-list" id="xmMethodList"></div>',
         '    </div>',
