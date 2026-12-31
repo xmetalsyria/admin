@@ -40,3 +40,14 @@ the device copy with data intact. Merge logic unit-tested: 22 assertions in
 - While signed in and offline the app keeps its previous read-only behaviour.
 - The first-login question only appears when both sides hold real records;
   settings documents, sale counters and activity entries do not count.
+
+## Firestore indexes
+Deployed to `profit-zone-e03c6` on 2026-12-31:
+- `sales`: source ASC, timestamp DESC (was already live; now recorded in the file)
+- `purchaseInvoices`: recordType ASC, timestamp DESC (new)
+- `activityLog`: recordType ASC, timestamp DESC (new)
+
+Both new indexes were required by the operations-log and purchase-invoice
+queries; before them those screens failed with "The query requires an index".
+All twelve query shapes the app runs were executed against the live project
+afterwards and passed.

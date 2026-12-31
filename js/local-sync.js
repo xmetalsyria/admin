@@ -218,6 +218,7 @@
         map.forEach(function (value, key) {
             var name = key.split('/')[0];
             if (COUNTED_COLLECTIONS.indexOf(name) === -1) return;
+            if (!isRecordDocument(name, value)) return;
             counts[name] = (counts[name] || 0) + 1;
         });
         return counts;
