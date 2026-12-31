@@ -422,3 +422,6 @@
     .xm-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .xm-action.is-primary { grid-column: auto; }
 }
+
+.xm-quick-amounts button.is-settle { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); background: color-mix(in srgb, var(--green) 12%, var(--surface)); color: var(--green); }
+.xm-settle-hint { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--green) 10%, var(--surface)); color: var(--green); font-size: .72rem; font-weight: 700; line-height: 1.6; }

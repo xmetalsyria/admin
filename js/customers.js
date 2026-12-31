@@ -30,6 +30,7 @@
         ledgerLoading: false,
         paymentMethods: [],
         paymentCurrency: 'primary',
+        settleRemainder: false,
         unsubscribers: [],
         selection: {
             invoice: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' },
@@ -624,7 +625,15 @@
         if (!customerId) throw new Error('اختر الزبون أولًا.');
         if (!(value > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
-        if (customer && value > normalizeSummary(customer.summary).balance + 0.005) {
+        var balance = customer ? normalizeSummary(customer.summary).balance : 0;
+        var settlementDifference = 0;
+        if (opts.closeRemainder) {
+            // Closing the debt exactly: the paid value becomes the whole remaining
+            // balance and the conversion difference is recorded with the payment.
+            if (!(balance > 0)) throw new Error('لا يوجد دين متبقٍ على هذا الزبون.');
+            settlementDifference = round2(balance - value);
+            value = balance;
+        } else if (customer && value > balance + 0.005) {
             throw new Error('المبلغ أكبر من الدين المتبقي على هذا الزبون.');
         }
         var methodId = opts.methodId || defaultPaymentMethodId();
@@ -642,6 +651,8 @@
             paymentAmount: currency === 'secondary' ? entered : value,
             paymentExchangeRate: currency === 'secondary' ? settings.rate : null,
             paymentCurrencyName: currency === 'secondary' ? settings.name : '',
+            settlementDifference: settlementDifference,
+            closesBalance: Boolean(opts.closeRemainder),
             note: String(note || '').trim(),
             timestamp: num(timestamp) || Date.now(),
             createdAt: Date.now()
@@ -840,6 +851,7 @@
         '      </div>',
         '      <input id="xmPaymentAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
         '      <div class="xm-quick-amounts" id="xmQuickAmounts"></div>',
+        '      <p class="xm-settle-hint" id="xmSettleHint" hidden></p>',
         '      <label for="xmPaymentMethod">طريقة الدفع</label>',
         '      <select id="xmPaymentMethod"></select>',
         '      <label for="xmPaymentDate">التاريخ</label>',
@@ -1068,6 +1080,9 @@
                 '      <b class="' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' + (isPayment ? '−' : '') + amountCell + '</b></div>',
                 itemsText ? '    <p class="xm-ledger-items">' + itemsText + '</p>' : '',
                 '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span>' + methodText + '</div>',
+                movement.closesBalance && num(movement.settlementDifference) !== 0
+                    ? '    <p class="xm-ledger-note">إقفال الدين بالكامل؛ فرق التقريب ' + escapeHtml(numberText(Math.abs(num(movement.settlementDifference))) + ' $') + '</p>'
+                    : '',
                 movement.note ? '    <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
                 '  </div>',
                 '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + amountHtml(num(movement.balanceAfter)) + '</strong></span>',
@@ -1167,7 +1182,15 @@
         if (!(balance > 0)) { quick.innerHTML = ''; return; }
         quick.innerHTML =
             '<button type="button" data-xm-amount="' + round2(balance * factor) + '">كامل الدين (' + numberText(round2(balance * factor)) + ' ' + escapeHtml(unit) + ')</button>' +
-            '<button type="button" data-xm-amount="' + round2(balance * factor / 2) + '">النصف</button>';
+            '<button type="button" data-xm-amount="' + round2(balance * factor / 2) + '">النصف</button>' +
+            '<button type="button" class="is-settle" data-xm-settle="1">سداد كامل المتبقي</button>';
+        var hint = el('xmSettleHint');
+        if (hint) {
+            hint.hidden = !state.settleRemainder;
+            hint.textContent = state.settleRemainder
+                ? 'سيُقفل الدين بالكامل (' + numberText(balance) + ' $) مهما كانت العملة، ويُسجَّل فرق التقريب.'
+                : '';
+        }
     }
 
     function renderPaymentForm() {
@@ -1196,6 +1219,7 @@
         el('xmPaymentDate').value = new Date().toISOString().slice(0, 10);
         var settings = displayCurrency();
         state.paymentCurrency = settings.enabled ? 'secondary' : 'primary';
+        state.settleRemainder = false;
         renderPaymentForm();
         el('xmPaymentAmount').value = summary.balance > 0
             ? paymentInputAmount(summary.balance, state.paymentCurrency, settings.rate) : '';
@@ -1587,6 +1611,16 @@
             if (pay) openPayment(pay.getAttribute('data-xm-pay'));
         });
 
+        if (el('xmPaymentAmount')) {
+            el('xmPaymentAmount').addEventListener('input', function () {
+                if (!state.settleRemainder) return;
+                state.settleRemainder = false;
+                var cid = el('xmPaymentForm').dataset.customerId;
+                var row = state.customers.find(function (entry) { return entry.id === cid; });
+                if (row) renderQuickAmounts(normalizeSummary(row.summary).balance);
+            });
+        }
+
         if (el('xmPaymentCurrencyToggle')) {
             el('xmPaymentCurrencyToggle').addEventListener('click', function () {
                 var settings = displayCurrency();
@@ -1604,8 +1638,27 @@
         }
 
         el('xmQuickAmounts').addEventListener('click', function (event) {
+            var settle = event.target.closest('[data-xm-settle]');
+            if (settle) {
+                state.settleRemainder = true;
+                var customerId = el('xmPaymentForm').dataset.customerId;
+                var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+                var settings = displayCurrency();
+                if (customer) {
+                    var balance = normalizeSummary(customer.summary).balance;
+                    el('xmPaymentAmount').value = paymentInputAmount(balance, paymentFormCurrency(), settings.rate);
+                    renderQuickAmounts(balance);
+                }
+                return;
+            }
             var button = event.target.closest('[data-xm-amount]');
-            if (button) el('xmPaymentAmount').value = button.getAttribute('data-xm-amount');
+            if (button) {
+                state.settleRemainder = false;
+                el('xmPaymentAmount').value = button.getAttribute('data-xm-amount');
+                var cid = el('xmPaymentForm').dataset.customerId;
+                var row = state.customers.find(function (entry) { return entry.id === cid; });
+                if (row) renderQuickAmounts(normalizeSummary(row.summary).balance);
+            }
         });
 
         document.querySelectorAll('[data-xm-close]').forEach(function (button) {
@@ -1658,7 +1711,8 @@
             try {
                 await recordPayment(customerId, num(el('xmPaymentAmount').value), el('xmPaymentNote').value, paymentTimestamp(), {
                     methodId: el('xmPaymentMethod') ? el('xmPaymentMethod').value : '',
-                    currency: paymentFormCurrency()
+                    currency: paymentFormCurrency(),
+                    closeRemainder: state.settleRemainder
                 });
                 closeModal('xmPaymentModal');
                 notify('تم تسجيل السداد وتحديث الدين.');
