@@ -45,7 +45,10 @@
             invoice: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' },
             sale: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' }
         },
-        pendingDeleteId: ''
+        pendingDeleteId: '',
+        statementPages: [],
+        statementCustomerId: '',
+        statementNumber: 0
     };
 
     // ---------------------------------------------------------------- helpers
@@ -1225,7 +1228,7 @@
                 ? '  <button class="xm-action is-primary" data-xm-pay="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تسجيل سداد</button>'
                 : '  <button class="xm-action is-primary" type="button" disabled><i class="fas fa-circle-check" aria-hidden="true"></i> لا دين مستحق</button>',
             '  <button class="xm-action" data-xm-edit="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>',
-            '  <button class="xm-action" data-xm-share="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-share-nodes" aria-hidden="true"></i> مشاركة الكشف</button>',
+            '  <button class="xm-action" data-xm-export="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-file-image" aria-hidden="true"></i> تصدير الكشف</button>',
             '  <button class="xm-action is-danger" data-xm-delete="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button>',
             '</div>',
             '<h3 class="xm-section-title">سجل الحركات</h3>',
@@ -1521,6 +1524,159 @@
                 ' — الرصيد: ' + money(num(movement.balanceAfter)));
         });
         return lines.join('\n');
+    }
+
+    // ------------------------------------------------------- statement image
+
+    var STATEMENT_COUNTER = '_meta_statement_counter';
+
+    // Statement numbers come from their own counter: sequential, never reused,
+    // and independent from invoice numbers.
+    function reserveStatementNumber() {
+        var db = database();
+        var ref = collection('customers').doc(STATEMENT_COUNTER);
+        return db.runTransaction(function (transaction) {
+            return transaction.get(ref).then(function (snapshot) {
+                var data = snapshot.exists ? snapshot.data() || {} : {};
+                var current = Number(data.statementCounter);
+                if (!Number.isSafeInteger(current) || current < 0) current = 0;
+                var next = current + 1;
+                if (!Number.isSafeInteger(next)) throw new Error('وصل عداد أرقام الكشوف إلى الحد الأقصى.');
+                transaction.set(ref, { statementCounter: next, updatedAt: Date.now() }, { merge: true });
+                return next;
+            });
+        });
+    }
+
+    function statementItemsText(movement) {
+        var items = Array.isArray(movement.items) ? movement.items : [];
+        return items.map(function (item) {
+            var quantity = num(item.quantity);
+            return String(item.name || 'صنف') + (quantity > 1 ? ' × ' + numberText(quantity) : '');
+        }).join(' · ');
+    }
+
+    function statementMovementRow(movement) {
+        var isPayment = movement.kind === 'payment';
+        var isCancel = movement.kind === 'cancel';
+        var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
+        var label = isPayment
+            ? 'سداد'
+            : isCancel
+                ? 'إلغاء بيع'
+                : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
+        var items = statementItemsText(movement);
+        var detail = items ? label + ' — ' + items : label;
+        if (isPayment && movement.appliedCurrency && movement.appliedCurrency !== currency) {
+            detail += ' (' + amountIn(movement.receivedCurrency || currency, num(movement.receivedAmount)) +
+                ' = ' + amountIn(movement.appliedCurrency, Math.abs(num(movement.appliedDelta))) + ')';
+        }
+        var amount = isPayment
+            ? '−' + amountIn(movement.receivedCurrency || currency, num(movement.receivedAmount) || num(movement.paidDelta))
+            : amountIn(currency, Math.abs(num(movement.totalDelta)));
+        var after = movement.balancesAfter || {};
+        var balance = CURRENCIES.filter(function (code) {
+            var value = after[code] !== undefined ? num(after[code]) : (code === currency ? num(movement.balanceAfter) : 0);
+            return Math.abs(value) > 0.004;
+        }).map(function (code) {
+            return amountIn(code, after[code] !== undefined ? num(after[code]) : num(movement.balanceAfter));
+        }).join(' · ');
+        return {
+            date: formatDate(movement.timestamp),
+            detail: detail,
+            amount: amount,
+            method: movement.methodName || '—',
+            balance: balance || amountIn(currency, 0)
+        };
+    }
+
+    function statementPayload(customer, statementNumber) {
+        var summary = normalizeSummary(customer.summary);
+        var context = ctx() || {};
+        var movements = state.ledger.slice()
+            .sort(function (a, b) { return num(a.timestamp) - num(b.timestamp); })
+            .map(statementMovementRow);
+        var summaryRows = [];
+        activeCurrencies(summary).forEach(function (code) {
+            var row = summary.byCurrency[code];
+            summaryRows.push({ label: 'المشتريات (' + currencyUnit(code) + ')', value: amountIn(code, row.purchases) });
+            summaryRows.push({ label: 'السداد (' + currencyUnit(code) + ')', value: amountIn(code, row.paid) });
+            summaryRows.push({ label: 'الدين المتبقي (' + currencyUnit(code) + ')', value: amountIn(code, row.balance), danger: row.balance > 0.004 });
+        });
+        return {
+            statementNumber: statementNumber,
+            timestamp: Date.now(),
+            organizerName: context.userName ? context.userName() : '',
+            customerName: customer.name || '',
+            customerPhone: customer.phone || '',
+            customerAddress: customer.address || '',
+            companyProfileAtSale: context.companyProfile ? context.companyProfile() : {},
+            scopeLabel: 'كشف حساب كامل',
+            movements: movements,
+            summaryRows: summaryRows,
+            note: ''
+        };
+    }
+
+    async function exportStatement(customerId) {
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (!customer) return;
+        if (!window.XMetalStatementRenderer) {
+            notify('تعذر تحميل محرك صورة الكشف.');
+            return;
+        }
+        if (!state.ledger.length) await loadLedger(customerId);
+        var number;
+        try {
+            number = await reserveStatementNumber();
+        } catch (error) {
+            notify('تعذر حجز رقم الكشف: ' + (error && error.message ? error.message : 'خطأ غير معروف'));
+            return;
+        }
+        var payload = statementPayload(customer, number);
+        var canvases;
+        try {
+            canvases = await window.XMetalStatementRenderer.render(payload, 3);
+        } catch (error) {
+            notify('تعذر إنشاء صورة الكشف: ' + (error && error.message ? error.message : 'خطأ غير معروف'));
+            return;
+        }
+        state.statementPages = canvases;
+        state.statementCustomerId = customerId;
+        state.statementNumber = number;
+        var host = el('xmStatementPreviewContent');
+        if (host) {
+            host.innerHTML = '';
+            canvases.forEach(function (canvas, index) {
+                canvas.className = 'invoice-preview-canvas';
+                canvas.setAttribute('role', 'img');
+                canvas.setAttribute('aria-label', 'معاينة صفحة الكشف ' + (index + 1));
+                host.appendChild(canvas);
+            });
+        }
+        var title = el('xmStatementPreviewTitle');
+        if (title) title.textContent = 'معاينة كشف الحساب — رقم ' + String(number).padStart(6, '0');
+        openModal('xmStatementPreviewModal');
+    }
+
+    function downloadStatementPages() {
+        var pages = Array.isArray(state.statementPages) ? state.statementPages : [];
+        if (!pages.length) return;
+        var customer = state.customers.find(function (entry) { return entry.id === state.statementCustomerId; });
+        var base = 'كشف-' + String((customer && customer.name) || 'زبون').replace(/\s+/g, '-') + '-' + String(state.statementNumber || 0).padStart(6, '0');
+        pages.forEach(function (canvas, index) {
+            canvas.toBlob(function (blob) {
+                if (!blob) return;
+                var url = URL.createObjectURL(blob);
+                var link = document.createElement('a');
+                link.href = url;
+                link.download = base + (pages.length > 1 ? '-صفحة-' + (index + 1) : '') + '.png';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+            }, 'image/png');
+        });
     }
 
     async function shareStatement(customerId) {
@@ -1865,6 +2021,11 @@
                 openCustomerForm(customer || null);
                 return;
             }
+            var exporter = event.target.closest('[data-xm-export]');
+            if (exporter) {
+                exportStatement(exporter.getAttribute('data-xm-export'));
+                return;
+            }
             var share = event.target.closest('[data-xm-share]');
             if (share) { shareStatement(share.getAttribute('data-xm-share')); return; }
             var remove = event.target.closest('[data-xm-delete]');
@@ -1988,6 +2149,16 @@
                 submit.disabled = false;
             }
         });
+
+        if (el('xmStatementDownload')) {
+            el('xmStatementDownload').addEventListener('click', function () { downloadStatementPages(); });
+        }
+
+        if (el('xmStatementCopyText')) {
+            el('xmStatementCopyText').addEventListener('click', function () {
+                if (state.statementCustomerId) shareStatement(state.statementCustomerId);
+            });
+        }
 
         el('xmMenuCustomers').addEventListener('click', openCustomers);
         el('xmMenuDebts').addEventListener('click', function () { renderDebts(); openModal('debtsModal'); });

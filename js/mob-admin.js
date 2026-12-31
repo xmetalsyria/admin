@@ -76,7 +76,10 @@
         secondaryCurrencyName: function () { return secondaryCurrencyName(); },
         secondaryCurrencyEnabled: function () { return secondaryCurrencyEnabled(); },
         editingInvoice: function () { return editingInvoice; },
-        editingSale: function () { return editingSale; }
+        editingSale: function () { return editingSale; },
+        // Read-only access for the customers module (statement image export).
+        companyProfile: function () { return accountCompanyProfile; },
+        userName: function () { return accountProfile && accountProfile.displayName ? accountProfile.displayName : ''; }
     };
     // Keep existing counter document IDs so their saved sequences continue uninterrupted.
     var LEGACY_COUNTER_NAMESPACE = 'mob-admin';

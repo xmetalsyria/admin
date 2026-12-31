@@ -574,5 +574,25 @@
         return pageRowCounts(Array.isArray(invoice && invoice.invoiceItems) ? invoice.invoiceItems.length : 0).length;
     }
 
-    global.XMetalInvoiceRenderer = { render: render, pageCount: pageCount };
+    global.XMetalInvoiceRenderer = {
+        render: render,
+        pageCount: pageCount,
+        // Shared drawing primitives so the statement image keeps exactly the
+        // same branding, fonts, border and page geometry as the invoice.
+        internals: {
+            PAGE_WIDTH: PAGE_WIDTH,
+            PAGE_HEIGHT: PAGE_HEIGHT,
+            TABLE_LEFT: TABLE_LEFT,
+            TABLE_RIGHT: TABLE_RIGHT,
+            TABLE_TOP: TABLE_TOP,
+            HEADER_HEIGHT: HEADER_HEIGHT,
+            ROW_HEIGHT: ROW_HEIGHT,
+            FONT: FONT,
+            drawBranding: drawBranding,
+            drawSegments: drawSegments,
+            formatDateParts: formatDateParts,
+            wrapText: wrapText,
+            formatInvoiceNumber: formatInvoiceNumber
+        }
+    };
 }(window));
