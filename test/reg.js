@@ -1,0 +1,21 @@
+const {open,signIn,ensureCustomersModal}=require('./lib2');
+const {verify}=require('./verify');
+(async()=>{
+  const {b,s,page,errors}=await open({width:390,height:844});
+  page.on('dialog',d=>d.accept());
+  await signIn(page,'test@xmetal.com','123456');
+  const cid=(await page.evaluate(()=>window.XMetalCustomers.customers()))[0].id;
+  await ensureCustomersModal(page);
+  await page.click(`#xmCustomerCards [data-customer="${cid}"]`); await page.waitForTimeout(1200);
+  await page.click('#customerDetailModal [data-xm-pay]'); await page.waitForTimeout(800);
+  const before=await page.evaluate(()=>document.getElementById('xmPaymentCustomer').textContent.trim());
+  await page.fill('#xmPaymentAmount','25'); await page.waitForTimeout(300);
+  await page.click('#xmPaymentForm button[type="submit"]'); await page.waitForTimeout(3500);
+  await page.evaluate(()=>{['customersModal','customerDetailModal','xmPaymentModal'].forEach(id=>{const m=document.getElementById(id); if(m) m.hidden=true;});});
+  await page.waitForTimeout(500);
+  const v=await verify(page);
+  console.log('PAY LINE', before);
+  console.log('VERIFY', v.ok, JSON.stringify(v.snapshot.customers[0].summary), JSON.stringify(v.snapshot.totals), JSON.stringify(v.problems));
+  console.log('ERRORS', errors.slice(0,4));
+  await b.close(); s.close(); process.exit(0);
+})();

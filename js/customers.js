@@ -65,11 +65,36 @@
         return Math.round((num(value) + Number.EPSILON) * 100) / 100;
     }
 
-    function money(value) {
+    function numberText(value) {
         return new Intl.NumberFormat('ar-SA-u-nu-latn', {
             minimumFractionDigits: 0,
             maximumFractionDigits: 2
-        }).format(round2(value)) + ' $';
+        }).format(round2(value));
+    }
+
+    // Every amount follows the display method chosen in the currency section:
+    // primary only, secondary only, or both side by side.
+    function displayCurrency() {
+        var context = ctx();
+        var settings = context && context.currency ? context.currency() || {} : {};
+        var rate = Number(settings.exchangeRate);
+        return {
+            enabled: Boolean(settings.secondaryCurrencyEnabled) && rate > 0,
+            rate: rate > 0 ? rate : 0,
+            mode: settings.defaultPriceDisplayCurrency || 'primary',
+            name: settings.secondaryCurrencyName || 'ل.س'
+        };
+    }
+
+    function money(value) {
+        var amount = round2(value);
+        var primary = numberText(amount) + ' $';
+        var settings = displayCurrency();
+        if (!settings.enabled) return primary;
+        var secondary = numberText(amount * settings.rate) + ' ' + settings.name;
+        if (settings.mode === 'secondary') return secondary;
+        if (settings.mode === 'both') return primary + ' / ' + secondary;
+        return primary;
     }
 
     function moneyOrDash(value) {
@@ -88,6 +113,22 @@
             if (part.type === 'dayPeriod') dayPeriod = part.value;
         });
         return hour + ':' + minute + ' ' + (/pm/i.test(dayPeriod) ? 'م' : 'ص');
+    }
+
+    function amountHtml(value) {
+        var amount = round2(value);
+        var settings = displayCurrency();
+        var primary = numberText(amount) + ' $';
+        if (!settings.enabled) return escapeHtml(primary);
+        var secondary = numberText(amount * settings.rate) + ' ' + settings.name;
+        if (settings.mode === 'secondary') {
+            return '<span class="xm-amount"><bdi>' + escapeHtml(secondary) + '</bdi></span>';
+        }
+        if (settings.mode === 'both') {
+            return '<span class="xm-amount"><bdi>' + escapeHtml(primary) + '</bdi>' +
+                '<small><bdi>' + escapeHtml(secondary) + '</bdi></small></span>';
+        }
+        return escapeHtml(primary);
     }
 
     function formatDate(timestamp) {
@@ -547,8 +588,9 @@
 
     var MARKUP = [
         '<div class="modal-backdrop xm-backdrop" id="customersModal" hidden>',
-        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="customersTitle">',
+        '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="customersTitle">',
         '    <button class="close-button" data-xm-close="customersModal" type="button" aria-label="إغلاق">×</button>',
+        '    <div class="xm-body">',
         '    <header class="xm-head">',
         '      <div>',
         '        <p class="eyebrow">دفتر الزبائن</p>',
@@ -562,13 +604,14 @@
         '      <input id="xmCustomerSearch" type="search" placeholder="ابحث بالاسم أو رقم الهاتف" autocomplete="off">',
         '    </div>',
         '    <div class="xm-cards" id="xmCustomerCards"></div>',
+        '    </div>',
         '  </section>',
         '</div>',
 
         '<div class="modal-backdrop xm-backdrop" id="customerDetailModal" hidden>',
-        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmCustomerName">',
+        '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="xmCustomerName">',
         '    <button class="close-button" data-xm-close="customerDetailModal" type="button" aria-label="إغلاق">×</button>',
-        '    <div id="xmCustomerDetail"></div>',
+        '    <div class="xm-body"><div id="xmCustomerDetail"></div></div>',
         '  </section>',
         '</div>',
 
@@ -611,11 +654,13 @@
         '</div>',
 
         '<div class="modal-backdrop xm-backdrop" id="debtsModal" hidden>',
-        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="debtsTitle">',
+        '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="debtsTitle">',
         '    <button class="close-button" data-xm-close="debtsModal" type="button" aria-label="إغلاق">×</button>',
         '    <header class="xm-head"><div><p class="eyebrow">المطالبات</p><h2 id="debtsTitle">الديون</h2></div></header>',
+        '    <div class="xm-body">',
         '    <div class="xm-debt-hero" id="xmDebtHero"></div>',
         '    <div class="xm-debt-list" id="xmDebtList"></div>',
+        '    </div>',
         '  </section>',
         '</div>'
     ].join('\n');
@@ -650,8 +695,8 @@
         var stats = el('xmCustomerStats');
         if (stats) {
             stats.innerHTML = [
-                '<div class="xm-stat"><span>إجمالي الديون</span><strong class="is-debt">' + money(state.totals.totalDebt) + '</strong></div>',
-                '<div class="xm-stat"><span>المسدَّد</span><strong class="is-paid">' + money(state.totals.totalPaid) + '</strong></div>',
+                '<div class="xm-stat"><span>إجمالي الديون</span><strong class="is-debt">' + amountHtml(state.totals.totalDebt) + '</strong></div>',
+                '<div class="xm-stat"><span>المسدَّد</span><strong class="is-paid">' + amountHtml(state.totals.totalPaid) + '</strong></div>',
                 '<div class="xm-stat"><span>زبائن</span><strong>' + state.totals.customersCount + '</strong></div>'
             ].join('');
         }
@@ -681,16 +726,16 @@
                 '    <div class="xm-card-id">',
                 '      <h3>' + escapeHtml(customer.name) + '</h3>',
                 hasDebt
-                    ? '<span class="xm-badge is-debt">عليه ' + money(summary.balance) + '</span>'
+                    ? '<span class="xm-badge is-debt">عليه ' + amountHtml(summary.balance) + '</span>'
                     : '<span class="xm-badge is-clear">لا دين</span>',
                 '    </div>',
                 '  </div>',
                 meta.length ? '<div class="xm-card-meta">' + meta.join('') + '</div>' : '',
                 customer.notes ? '<p class="xm-card-note">' + escapeHtml(customer.notes) + '</p>' : '',
                 '  <div class="xm-card-stats">',
-                '    <div><span>المشتريات</span><strong>' + money(summary.totalPurchases) + '</strong></div>',
-                '    <div><span>السداد</span><strong class="is-paid">' + money(summary.totalPaid) + '</strong></div>',
-                '    <div><span>الدين</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + money(summary.balance) + '</strong></div>',
+                '    <div><span>المشتريات</span><strong>' + amountHtml(summary.totalPurchases) + '</strong></div>',
+                '    <div><span>السداد</span><strong class="is-paid">' + amountHtml(summary.totalPaid) + '</strong></div>',
+                '    <div><span>الدين</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + amountHtml(summary.balance) + '</strong></div>',
                 '  </div>',
                 '</article>'
             ].join('');
@@ -739,9 +784,9 @@
             '</header>',
             customer.notes ? '<p class="xm-detail-note">' + escapeHtml(customer.notes) + '</p>' : '',
             '<div class="xm-detail-stats">',
-            '  <div><span>المشتريات</span><strong>' + money(summary.totalPurchases) + '</strong></div>',
-            '  <div><span>السداد</span><strong class="is-paid">' + money(summary.totalPaid) + '</strong></div>',
-            '  <div class="is-strong"><span>الدين المتبقي</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + money(summary.balance) + '</strong></div>',
+            '  <div><span>المشتريات</span><strong>' + amountHtml(summary.totalPurchases) + '</strong></div>',
+            '  <div><span>السداد</span><strong class="is-paid">' + amountHtml(summary.totalPaid) + '</strong></div>',
+            '  <div class="is-strong"><span>الدين المتبقي</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + amountHtml(summary.balance) + '</strong></div>',
             '</div>',
             hasDebt && summary.oldestDebtAt
                 ? '<p class="xm-oldest">أقدم دين قائم منذ ' + formatDay(summary.oldestDebtAt) + '</p>'
@@ -782,20 +827,17 @@
             var itemsText = items.map(function (item) {
                 return escapeHtml(item.name) + (num(item.quantity) > 1 ? ' × ' + num(item.quantity) : '');
             }).join(' · ');
-            var secondary = movement.secondaryEnabled && movement.exchangeRate
-                ? '<span class="xm-ledger-secondary">' + money(round2(num(isPayment ? movement.paidDelta : movement.totalDelta) * num(movement.exchangeRate))).replace('$', escapeHtml(movement.secondaryName || '')) + '</span>'
-                : '';
             return [
                 '<article class="xm-ledger-row ' + (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : (movement.paymentType === 'debt' ? 'is-debt' : 'is-cash')) + '">',
                 '  <span class="xm-ledger-icon"><i class="fas ' + icon + '" aria-hidden="true"></i></span>',
                 '  <div class="xm-ledger-body">',
                 '    <div class="xm-ledger-top"><strong>' + label + (num(movement.invoiceNumber) ? ' · ' + num(movement.invoiceNumber) : '') + '</strong>',
-                '      <b class="' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' + (isPayment ? '−' : '') + money(Math.abs(isPayment ? num(movement.paidDelta) : num(movement.totalDelta))) + '</b></div>',
+                '      <b class="' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' + (isPayment ? '−' : '') + amountHtml(Math.abs(isPayment ? num(movement.paidDelta) : num(movement.totalDelta))) + '</b></div>',
                 itemsText ? '    <p class="xm-ledger-items">' + itemsText + '</p>' : '',
-                '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span>' + secondary + '</div>',
+                '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span></div>',
                 movement.note ? '    <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
                 '  </div>',
-                '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + money(num(movement.balanceAfter)) + '</strong></span>',
+                '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + amountHtml(num(movement.balanceAfter)) + '</strong></span>',
                 '</article>'
             ].join('');
         }).join('');
@@ -807,9 +849,9 @@
         var hero = el('xmDebtHero');
         if (hero) {
             hero.innerHTML = [
-                '<div class="xm-debt-total"><span>إجمالي الديون</span><strong>' + money(state.totals.totalDebt) + '</strong></div>',
+                '<div class="xm-debt-total"><span>إجمالي الديون</span><strong>' + amountHtml(state.totals.totalDebt) + '</strong></div>',
                 '<div class="xm-debt-split">',
-                '  <div><span>المسدَّد</span><strong class="is-paid">' + money(state.totals.totalPaid) + '</strong></div>',
+                '  <div><span>المسدَّد</span><strong class="is-paid">' + amountHtml(state.totals.totalPaid) + '</strong></div>',
                 '  <div><span>المدينون</span><strong>' + state.totals.debtorsCount + '</strong></div>',
                 '</div>'
             ].join('');
@@ -835,8 +877,8 @@
                 '    <strong>' + escapeHtml(customer.name) + '</strong>',
                 '    <span class="xm-debt-since">' + (summary.oldestDebtAt ? 'منذ ' + formatDay(summary.oldestDebtAt) : 'دين قائم') + '</span>',
                 '  </div>',
-                '  <div class="xm-debt-amount">' + money(summary.balance) + '</div>',
-                '  <button class="xm-action is-primary is-compact" data-xm-pay="' + escapeHtml(customer.id) + '" type="button">سداد</button>',
+                '  <div class="xm-debt-amount">' + amountHtml(summary.balance) + '</div>',
+                '  <button class="xm-debt-pay" data-xm-pay="' + escapeHtml(customer.id) + '" type="button">سداد</button>',
                 '</article>'
             ].join('');
         }).join('');

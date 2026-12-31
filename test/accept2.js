@@ -3,7 +3,7 @@ const {verify}=require('./verify');
 const URL='https://xmetalsyria.github.io/admin/';
 async function closeAll(page){ await page.evaluate(()=>{['customersModal','customerDetailModal','xmPaymentModal','invoiceDetailsModal','invoiceSaleModal','saleModal','historyModal','xmCustomerFormModal','debtsModal'].forEach(id=>{const m=document.getElementById(id); if(m) m.hidden=true;});}); await page.waitForTimeout(400);}
 (async()=>{
-  const {b,s,page,errors}=await open({width:390,height:844},URL);
+  const {b,s,page,errors}=await open({width:390,height:844});
   page.on('dialog',d=>d.accept());
   await signIn(page,'test@xmetal.com','123456');
   const cid=(await page.evaluate(()=>window.XMetalCustomers.customers()))[0].id;

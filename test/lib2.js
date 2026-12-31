@@ -13,7 +13,10 @@ async function open(viewport,url){
 }
 async function signIn(page,email,pass){
   await page.click('#toolbarMenuButton'); await page.waitForTimeout(300);
-  await page.click('#accountLogoutButton'); await page.waitForTimeout(400);
+  const logout=await page.$('#accountLogoutButton');
+  if(logout){ await page.click('#accountLogoutButton'); await page.waitForTimeout(400); }
+  const emailBox=await page.$('#email');
+  if(!emailBox || !(await emailBox.isVisible())){ await page.waitForTimeout(1200); return; }
   await page.fill('#email',email); await page.fill('#password',pass);
   await page.click('#loginForm button[type="submit"]');
   for(let i=0;i<40;i++){ await page.waitForTimeout(600);

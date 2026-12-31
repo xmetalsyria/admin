@@ -1,6 +1,6 @@
 const {open,signIn,addCustomer,resetAll,ensureCustomersModal}=require('./lib2');
 const {verify}=require('./verify');
-const URL='https://xmetalsyria.github.io/admin/';
+
 async function closeAll(page){ await page.evaluate(()=>{['customersModal','customerDetailModal','xmPaymentModal','invoiceDetailsModal','invoiceSaleModal','saleModal','historyModal','xmCustomerFormModal','debtsModal'].forEach(id=>{const m=document.getElementById(id); if(m) m.hidden=true;});}); await page.waitForTimeout(400);}
 async function pay(page,cid,amount){
   await closeAll(page); await ensureCustomersModal(page);
@@ -10,7 +10,7 @@ async function pay(page,cid,amount){
   await page.click('#xmPaymentForm button[type="submit"]'); await page.waitForTimeout(3000);
 }
 (async()=>{
-  const {b,s,page,errors}=await open({width:390,height:844},URL);
+  const {b,s,page,errors}=await open({width:390,height:844});
   page.on('dialog',d=>d.accept());
   await signIn(page,'test@xmetal.com','123456');
   await resetAll(page);
