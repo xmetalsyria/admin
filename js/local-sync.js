@@ -24,13 +24,15 @@
         'purchaseInvoices',
         'purchaseOrders',
         'balanceVerifications',
-        'inventoryCountSessions'
+        'inventoryCountSessions',
+        'customers',
+        'customerMovements'
     ];
     var SUB_COLLECTIONS = {
         balanceVerifications: ['details'],
         inventoryCountSessions: ['entries']
     };
-    var COUNTED_COLLECTIONS = ['items', 'sales', 'categories', 'purchaseInvoices', 'purchaseOrders'];
+    var COUNTED_COLLECTIONS = ['items', 'sales', 'categories', 'purchaseInvoices', 'purchaseOrders', 'customers'];
     // Only real shop records count when deciding whether a side is "populated".
     // Settings documents, sale counters and the activity log are written automatically
     // by the app, so counting them would make an empty account look full and ask the

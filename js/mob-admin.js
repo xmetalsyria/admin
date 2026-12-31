@@ -64,6 +64,17 @@
         }
     };
     window.xmetalDatabase = db;
+    window.xmetalContext = {
+        database: function () { return db; },
+        uid: function () { return auth && auth.currentUser ? auth.currentUser.uid : ''; },
+        isLocalOnly: function () { return isGuestTrialUser(); },
+        currency: function () { return currency; },
+        notify: function (message) { notify(message); },
+        secondaryCurrencyName: function () { return secondaryCurrencyName(); },
+        secondaryCurrencyEnabled: function () { return secondaryCurrencyEnabled(); },
+        editingInvoice: function () { return editingInvoice; },
+        editingSale: function () { return editingSale; }
+    };
     // Keep existing counter document IDs so their saved sequences continue uninterrupted.
     var LEGACY_COUNTER_NAMESPACE = 'mob-admin';
     var accountProfile = { uid: '', displayName: '', phoneNumber: '' };
@@ -8702,6 +8713,10 @@
                 return;
             }
         }
+        if (window.XMetalCustomers && !window.XMetalCustomers.saleSelectionValid('invoice')) {
+            setInvoiceError('اختر الزبون قبل حفظ فاتورة بالدين.');
+            return;
+        }
         var previousInvoice = editingInvoice;
         var secondaryPriceEdited = invoiceDraftLines.some(function (line) {
             return line.priceEdited && effectiveCurrencyMode(line.priceCurrencyMode || invoiceCurrencyMode) === 'secondary';
@@ -8769,6 +8784,12 @@
             if (previousInvoice) replaceSaleLocally(result.invoice);
             else upsertSaleLocally(result.invoice);
             saveCache();
+            if (window.XMetalCustomers) {
+                try {
+                    await window.XMetalCustomers.recordInvoiceSale(result.invoice, previousInvoice);
+                    window.XMetalCustomers.resetSelection('invoice');
+                } catch (customerError) { console.error('Invoice saved but the customer account was not updated:', customerError); }
+            }
             var summaryFailed = false;
             try { await synchronizeDailyProfitSummary(result.invoice.saleId, previousInvoice); }
             catch (summaryError) { summaryFailed = true; console.error('Invoice saved but daily-profit summary failed:', summaryError); }
@@ -9851,6 +9872,10 @@
             return;
         }
         var saleForm = $('saleForm');
+        if (window.XMetalCustomers && !window.XMetalCustomers.saleSelectionValid('sale')) {
+            showError('saleError', 'اختر الزبون قبل حفظ بيع بالدين.');
+            return;
+        }
         if (saleForm.dataset.belowCostWarningPending === 'true') return;
         var button = saleForm.querySelector('button[type="submit"]');
         var purchasePriceAtSale = editingSale
@@ -9894,6 +9919,12 @@
                 var activitySaved = await logMobileActivity('sell', sale, null, inventoryMovements);
                 selectedItem.quantity = stockUpdate.quantity;
                 upsertSaleLocally(sale); saveCache();
+                if (window.XMetalCustomers) {
+                    try {
+                        await window.XMetalCustomers.recordQuickSale(sale, null);
+                        window.XMetalCustomers.resetSelection('sale');
+                    } catch (customerError) { console.error('Sale saved but the customer account was not updated:', customerError); }
+                }
                 notify('تم تسجيل البيع بنجاح' + (statsSaved && summarySaved && activitySaved ? '' : '، يلزم التحقق من سجل العمليات أو ملخص الأرباح'));
             } else {
                 var diff = qty - oldQty;
@@ -9937,6 +9968,10 @@
                 try { await synchronizeDailyProfitSummary(editingSale.saleId, editingSale); } catch (summaryError) { updateSummarySaved = false; console.error('Sale updated but daily-profit summary failed:', summaryError); }
                 var activitySaved = await logMobileActivity('update', updated, editingSale, inventoryMovements);
                 replaceSaleLocally(updated); saveCache();
+                if (window.XMetalCustomers) {
+                    try { await window.XMetalCustomers.recordQuickSale(updated, editingSale); }
+                    catch (customerError) { console.error('Sale updated but the customer account was not updated:', customerError); }
+                }
                 notify('تم تعديل البيع' + (updateStatsSaved && updateSummarySaved && activitySaved ? '' : '، يلزم التحقق من سجل العمليات أو ملخص الأرباح'));
             }
             closeModal('saleModal'); renderProducts(); renderHistory(); saveUiState();
@@ -11150,6 +11185,10 @@
             try { await synchronizeDailyProfitSummary(sale.saleId, result.invoice); }
             catch (summaryError) { summaryFailed = true; console.error('Invoice cancelled but daily-profit summary failed:', summaryError); }
             var activityFailed = !await logMobileActivity('cancel', result.cancelledInvoice, result.invoice, result.inventoryMovements);
+            if (window.XMetalCustomers) {
+                try { await window.XMetalCustomers.reverseInvoiceSale(result.cancelledInvoice, result.invoice); }
+                catch (customerError) { console.error('Invoice cancelled but the customer account was not updated:', customerError); }
+            }
             renderProducts();
             renderHistory();
             notify('تم إلغاء فاتورة مبيعات ' + formatInvoiceNumber(result.invoice.invoiceNumber) + ' وإعادة المنتجات إلى المخزون' + (activityFailed ? '، لكن تعذر تسجيل النشاط.' : '') + (summaryFailed ? ' يلزم التحقق من ملخص الأرباح.' : ''));
@@ -11207,6 +11246,10 @@
                 });
             });
             if (result.alreadyCancelled) throw new Error('تم إلغاء عملية البيع مسبقًا؛ أعد تحميل السجل.');
+            if (window.XMetalCustomers) {
+                try { await window.XMetalCustomers.reverseQuickSale(result.sale); }
+                catch (customerError) { console.error('Sale cancelled but the customer account was not updated:', customerError); }
+            }
             var item = Object.assign({ id: String(sale.itemId) }, result.item);
             var localItemIndex = items.findIndex(function (entry) { return entry && String(entry.id) === String(item.id); });
             if (localItemIndex >= 0) items[localItemIndex] = item;
@@ -15770,6 +15813,7 @@
                 }
                 maybeShowBackupReminder(currentUser);
                 handleAccountSyncState(currentUser);
+                if (window.XMetalCustomers) window.XMetalCustomers.refresh();
             } catch (error) {
                 if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
                 if (currentUser.isAnonymous) {

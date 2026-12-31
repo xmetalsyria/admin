@@ -1,0 +1,1307 @@
+/* Customers, debts and settlements.
+ *
+ * Every customer carries a summary that is updated inside the same transaction as
+ * each movement (sale, payment, cancellation), so the cards and the debts screen
+ * never read the full ledger. The ledger itself is the audit trail behind those
+ * numbers, with a running balance after every movement.
+ *
+ * Movement documents use deterministic ids (sale_<saleId>, cancel_<saleId>,
+ * pay_<random>) which makes every write idempotent: replaying a save cannot
+ * double count, and editing a sale replaces its movement instead of adding one.
+ */
+(function (global) {
+    'use strict';
+
+    var CUSTOMERS = 'customers';
+    var MOVEMENTS = 'customerMovements';
+    var TOTALS_DOC = 'customerTotals';
+    var LEDGER_LIMIT = 300;
+
+    var state = {
+        ready: false,
+        customers: [],
+        totals: { totalDebt: 0, totalPaid: 0, debtorsCount: 0, customersCount: 0 },
+        search: '',
+        openCustomerId: '',
+        ledger: [],
+        ledgerLoading: false,
+        unsubscribers: [],
+        selection: {
+            invoice: { dirty: false, customerId: '', type: 'cash' },
+            sale: { dirty: false, customerId: '', type: 'cash' }
+        },
+        pendingDeleteId: ''
+    };
+
+    // ---------------------------------------------------------------- helpers
+
+    function ctx() {
+        return global.xmetalContext || null;
+    }
+
+    function database() {
+        var context = ctx();
+        if (!context) throw new Error('لم يكتمل تحميل التطبيق بعد.');
+        return context.database();
+    }
+
+    function currentUid() {
+        var context = ctx();
+        return context && context.uid ? context.uid() : '';
+    }
+
+    function collection(name) {
+        var uid = currentUid();
+        if (!uid) throw new Error('سجّل الدخول أو افتح التطبيق أولًا.');
+        return database().collection('users').doc(uid).collection(name);
+    }
+
+    function num(value) {
+        var parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    function round2(value) {
+        return Math.round((num(value) + Number.EPSILON) * 100) / 100;
+    }
+
+    function money(value) {
+        return new Intl.NumberFormat('ar-SA-u-nu-latn', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2
+        }).format(round2(value)) + ' $';
+    }
+
+    function moneyOrDash(value) {
+        var amount = num(value);
+        return amount ? money(amount) : '—';
+    }
+
+    function formatDate(timestamp) {
+        var value = num(timestamp);
+        if (!value) return '—';
+        return new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: 'Asia/Damascus'
+        }).format(new Date(value));
+    }
+
+    function formatDay(timestamp) {
+        var value = num(timestamp);
+        if (!value) return '—';
+        return new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
+            dateStyle: 'medium',
+            timeZone: 'Asia/Damascus'
+        }).format(new Date(value));
+    }
+
+    function escapeHtml(value) {
+        return String(value === undefined || value === null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function initials(name) {
+        var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (!parts.length) return '؟';
+        if (parts.length === 1) return parts[0].slice(0, 2);
+        return (parts[0][0] || '') + '\u2009' + (parts[1][0] || '');
+    }
+
+    function movementKey(saleId) {
+        return String(saleId || '').replace(/^sale_/, '');
+    }
+
+    function newId(prefix) {
+        var random = Math.random().toString(36).slice(2, 10);
+        return prefix + Date.now().toString(36) + random;
+    }
+
+    function notify(message) {
+        var context = ctx();
+        if (context && context.notify) context.notify(message);
+        else console.log(message);
+    }
+
+    function currencySnapshot() {
+        var context = ctx();
+        var settings = context && context.currency ? context.currency() || {} : {};
+        var enabled = Boolean(settings.secondaryCurrencyEnabled) &&
+            Number(settings.exchangeRate) > 0;
+        return {
+            enabled: enabled,
+            exchangeRate: enabled ? Number(settings.exchangeRate) : null,
+            secondaryName: enabled ? (settings.secondaryCurrencyName || 'ل.س') : ''
+        };
+    }
+
+    function normalizeSummary(summary) {
+        var data = summary && typeof summary === 'object' ? summary : {};
+        return {
+            totalPurchases: round2(data.totalPurchases),
+            totalPaid: round2(data.totalPaid),
+            balance: round2(data.balance),
+            oldestDebtAt: num(data.oldestDebtAt),
+            lastMovementAt: num(data.lastMovementAt),
+            movementsCount: Math.max(0, Math.floor(num(data.movementsCount))),
+            nextSeq: Math.max(0, Math.floor(num(data.nextSeq)))
+        };
+    }
+
+    function normalizeTotals(totals) {
+        var data = totals && typeof totals === 'object' ? totals : {};
+        return {
+            totalDebt: round2(data.totalDebt),
+            totalPaid: round2(data.totalPaid),
+            debtorsCount: Math.max(0, Math.floor(num(data.debtorsCount))),
+            customersCount: Math.max(0, Math.floor(num(data.customersCount)))
+        };
+    }
+
+    function customerName(id) {
+        var match = state.customers.find(function (customer) { return customer.id === id; });
+        return match ? match.name : '';
+    }
+
+    // ------------------------------------------------------------ write model
+
+    // Applies one movement to a customer summary and to the global totals.
+    // sign = 1 applies it, sign = -1 takes it back (used when replacing or removing).
+    function applyToSummary(summary, totals, movement, sign) {
+        var before = summary.balance;
+        summary.totalPurchases = round2(summary.totalPurchases + sign * num(movement.totalDelta));
+        summary.totalPaid = round2(summary.totalPaid + sign * num(movement.paidDelta));
+        summary.balance = round2(summary.balance + sign * num(movement.balanceDelta));
+        summary.movementsCount = Math.max(0, summary.movementsCount + sign);
+        summary.lastMovementAt = Math.max(summary.lastMovementAt, num(movement.timestamp));
+
+        if (summary.balance > 0 && !summary.oldestDebtAt) summary.oldestDebtAt = num(movement.timestamp);
+        if (summary.balance <= 0) {
+            summary.balance = summary.balance < 0 ? summary.balance : 0;
+            summary.oldestDebtAt = 0;
+        }
+
+        totals.totalDebt = round2(totals.totalDebt + sign * num(movement.balanceDelta));
+        totals.totalPaid = round2(totals.totalPaid + sign * num(movement.paidDelta));
+        if (before <= 0 && summary.balance > 0) totals.debtorsCount += sign;
+        if (before > 0 && summary.balance <= 0) totals.debtorsCount -= sign;
+        if (totals.debtorsCount < 0) totals.debtorsCount = 0;
+        if (totals.totalDebt < 0) totals.totalDebt = 0;
+    }
+
+    async function getMovement(id) {
+        var snapshot = await collection(MOVEMENTS).doc(id).get();
+        return snapshot.exists ? Object.assign({ id: id }, snapshot.data()) : null;
+    }
+
+    // Writes (or replaces) one movement and keeps the summary and totals in step.
+    async function applyMovement(movement) {
+        var db = database();
+        var customerRef = collection(CUSTOMERS).doc(movement.customerId);
+        var movementRef = collection(MOVEMENTS).doc(movement.id);
+        var totalsRef = collection('stats').doc(TOTALS_DOC);
+        var saleRef = movement.saleId ? collection('sales').doc(movement.saleId) : null;
+        var context = currencySnapshot();
+
+        return db.runTransaction(function (transaction) {
+            var reads = [transaction.get(customerRef), transaction.get(movementRef), transaction.get(totalsRef)];
+            return Promise.all(reads).then(function (snapshots) {
+                if (!snapshots[0].exists) throw new Error('الزبون غير موجود.');
+                var customer = snapshots[0].data() || {};
+                var existing = snapshots[1].exists ? Object.assign({ id: movement.id }, snapshots[1].data()) : null;
+                var totals = normalizeTotals(snapshots[2].exists ? snapshots[2].data() : null);
+                var summary = normalizeSummary(customer.summary);
+
+                if (existing) applyToSummary(summary, totals, existing, -1);
+                applyToSummary(summary, totals, movement, 1);
+                if (!existing) summary.nextSeq = (summary.nextSeq || 0) + 1;
+
+                var now = Date.now();
+                var record = Object.assign({}, movement, {
+                    seq: existing ? num(existing.seq) : summary.nextSeq,
+                    balanceAfter: summary.balance,
+                    exchangeRate: movement.exchangeRate !== undefined ? movement.exchangeRate : context.exchangeRate,
+                    secondaryName: movement.secondaryName !== undefined ? movement.secondaryName : context.secondaryName,
+                    secondaryEnabled: movement.secondaryEnabled !== undefined ? movement.secondaryEnabled : context.enabled,
+                    updatedAt: now
+                });
+                transaction.set(movementRef, record);
+                transaction.set(customerRef, {
+                    summary: summary,
+                    updatedAt: now
+                }, { merge: true });
+                transaction.set(totalsRef, Object.assign({}, totals, { updatedAt: now }));
+                if (saleRef) {
+                    transaction.set(saleRef, {
+                        customerId: movement.customerId,
+                        customerName: customerName(movement.customerId) || customer.name || '',
+                        paymentType: movement.paymentType || 'debt',
+                        paidAmount: round2(movement.paidDelta),
+                        dueAmount: round2(movement.balanceDelta)
+                    }, { merge: true });
+                }
+                return { summary: summary, totals: totals };
+            });
+        });
+    }
+
+    async function removeMovement(id) {
+        var db = database();
+        var movementRef = collection(MOVEMENTS).doc(id);
+        var totalsRef = collection('stats').doc(TOTALS_DOC);
+        return db.runTransaction(function (transaction) {
+            return Promise.all([transaction.get(movementRef), transaction.get(totalsRef)]).then(function (snapshots) {
+                if (!snapshots[0].exists) return null;
+                var movement = Object.assign({ id: id }, snapshots[0].data());
+                var customerRef = collection(CUSTOMERS).doc(movement.customerId);
+                return transaction.get(customerRef).then(function (customerSnapshot) {
+                    if (!customerSnapshot.exists) {
+                        transaction.delete(movementRef);
+                        return null;
+                    }
+                    var customer = customerSnapshot.data() || {};
+                    var summary = normalizeSummary(customer.summary);
+                    var totals = normalizeTotals(snapshots[1].exists ? snapshots[1].data() : null);
+                    applyToSummary(summary, totals, movement, -1);
+                    var now = Date.now();
+                    transaction.delete(movementRef);
+                    transaction.set(customerRef, { summary: summary, updatedAt: now }, { merge: true });
+                    transaction.set(totalsRef, Object.assign({}, totals, { updatedAt: now }));
+                    return null;
+                });
+            });
+        });
+    }
+
+    // ------------------------------------------------------------ recorders
+
+    function saleItemsFromInvoice(invoice) {
+        var lines = Array.isArray(invoice.invoiceItems) ? invoice.invoiceItems : [];
+        return lines.map(function (line) {
+            return {
+                name: line.name || line.itemName || 'منتج',
+                quantity: num(line.quantity),
+                unitPrice: num(line.unitPrice),
+                lineTotal: round2(num(line.unitPrice) * num(line.quantity))
+            };
+        });
+    }
+
+    async function recordInvoiceSale(invoice, previousInvoice) {
+        if (!invoice || !invoice.saleId) return;
+        if (invoice.status === 'cancelled') return;
+        var selection = state.selection.invoice;
+        var movementId = 'sale_' + movementKey(invoice.saleId);
+        var existing = await getMovement(movementId);
+        var customerId = selection.dirty ? selection.customerId : (existing ? existing.customerId : '');
+        var paymentType = selection.dirty ? selection.type : (existing ? (existing.paymentType || 'cash') : 'cash');
+        selection.dirty = false;
+
+        if (!customerId) {
+            if (existing) await removeMovement(movementId);
+            return;
+        }
+        var total = round2(num(invoice.totalAmount));
+        var paid = paymentType === 'debt' ? 0 : total;
+        await applyMovement({
+            id: movementId,
+            customerId: customerId,
+            kind: 'sale',
+            saleId: invoice.saleId,
+            saleType: 'invoice',
+            invoiceNumber: num(invoice.invoiceNumber),
+            items: saleItemsFromInvoice(invoice),
+            totalDelta: total,
+            paidDelta: paid,
+            balanceDelta: round2(total - paid),
+            paymentType: paymentType,
+            note: invoice.invoiceNote || '',
+            timestamp: num(invoice.timestamp) || Date.now(),
+            createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
+        });
+    }
+
+    async function recordQuickSale(sale, previousSale) {
+        if (!sale || !sale.saleId) return;
+        if (sale.status === 'cancelled') return;
+        var selection = state.selection.sale;
+        var movementId = 'sale_' + movementKey(sale.saleId);
+        var existing = await getMovement(movementId);
+        var customerId = selection.dirty ? selection.customerId : (existing ? existing.customerId : '');
+        var paymentType = selection.dirty ? selection.type : (existing ? (existing.paymentType || 'cash') : 'cash');
+        selection.dirty = false;
+
+        if (!customerId) {
+            if (existing) await removeMovement(movementId);
+            return;
+        }
+        var total = round2(num(sale.totalAmount));
+        var paid = paymentType === 'debt' ? 0 : total;
+        await applyMovement({
+            id: movementId,
+            customerId: customerId,
+            kind: 'sale',
+            saleId: sale.saleId,
+            saleType: 'item',
+            invoiceNumber: 0,
+            items: [{
+                name: sale.itemName || 'منتج',
+                quantity: num(sale.quantity),
+                unitPrice: num(sale.unitPrice),
+                lineTotal: total
+            }],
+            totalDelta: total,
+            paidDelta: paid,
+            balanceDelta: round2(total - paid),
+            paymentType: paymentType,
+            note: sale.note || '',
+            timestamp: num(sale.timestamp) || Date.now(),
+            createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
+        });
+    }
+
+    async function reverseSaleMovement(saleId, timestamp) {
+        if (!saleId) return;
+        var original = await getMovement('sale_' + movementKey(saleId));
+        if (!original) return;
+        var cancelId = 'cancel_' + movementKey(saleId);
+        var existingCancel = await getMovement(cancelId);
+        if (existingCancel) return;
+        await applyMovement({
+            id: cancelId,
+            customerId: original.customerId,
+            kind: 'cancel',
+            saleId: saleId,
+            saleType: original.saleType,
+            invoiceNumber: original.invoiceNumber,
+            items: original.items || [],
+            totalDelta: -round2(num(original.totalDelta)),
+            paidDelta: -round2(num(original.paidDelta)),
+            balanceDelta: -round2(num(original.balanceDelta)),
+            paymentType: original.paymentType,
+            note: 'إلغاء',
+            timestamp: num(timestamp) || Date.now(),
+            createdAt: Date.now()
+        });
+    }
+
+    function reverseInvoiceSale(cancelledInvoice, invoice) {
+        var saleId = (cancelledInvoice && cancelledInvoice.saleId) || (invoice && invoice.saleId);
+        return reverseSaleMovement(saleId, Date.now());
+    }
+
+    function reverseQuickSale(sale) {
+        return reverseSaleMovement(sale && sale.saleId, Date.now());
+    }
+
+    async function recordPayment(customerId, amount, note, timestamp) {
+        var value = round2(amount);
+        if (!customerId) throw new Error('اختر الزبون أولًا.');
+        if (!(value > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (customer && value > normalizeSummary(customer.summary).balance + 0.005) {
+            throw new Error('المبلغ أكبر من الدين المتبقي على هذا الزبون.');
+        }
+        await applyMovement({
+            id: newId('pay_'),
+            customerId: customerId,
+            kind: 'payment',
+            totalDelta: 0,
+            paidDelta: value,
+            balanceDelta: -value,
+            paymentType: 'payment',
+            note: String(note || '').trim(),
+            timestamp: num(timestamp) || Date.now(),
+            createdAt: Date.now()
+        });
+    }
+
+    // ------------------------------------------------------------ customer CRUD
+
+    async function saveCustomer(input) {
+        var name = String(input.name || '').trim();
+        if (!name) throw new Error('اسم الزبون إلزامي.');
+        var db = database();
+        var totalsRef = collection('stats').doc(TOTALS_DOC);
+        var id = input.id || newId('cust_');
+        var customerRef = collection(CUSTOMERS).doc(id);
+        var payload = {
+            name: name,
+            phone: String(input.phone || '').trim(),
+            address: String(input.address || '').trim(),
+            notes: String(input.notes || '').trim(),
+            searchKey: (name + ' ' + String(input.phone || '')).toLowerCase(),
+            updatedAt: Date.now()
+        };
+        return db.runTransaction(function (transaction) {
+            return Promise.all([transaction.get(customerRef), transaction.get(totalsRef)]).then(function (snapshots) {
+                var exists = snapshots[0].exists;
+                var totals = normalizeTotals(snapshots[1].exists ? snapshots[1].data() : null);
+                if (!exists) {
+                    payload.createdAt = Date.now();
+                    payload.summary = normalizeSummary(null);
+                    totals.customersCount += 1;
+                }
+                transaction.set(customerRef, payload, { merge: true });
+                transaction.set(totalsRef, Object.assign({}, totals, { updatedAt: Date.now() }));
+                return id;
+            });
+        });
+    }
+
+    async function deleteCustomer(id) {
+        var customer = state.customers.find(function (entry) { return entry.id === id; });
+        if (!customer) throw new Error('الزبون غير موجود.');
+        var summary = normalizeSummary(customer.summary);
+        if (summary.balance > 0.004) {
+            throw new Error('لا يمكن حذف زبون عليه دين قائم. سدّد الدين أولًا.');
+        }
+        var db = database();
+        var customerRef = collection(CUSTOMERS).doc(id);
+        var totalsRef = collection('stats').doc(TOTALS_DOC);
+        var movements = await collection(MOVEMENTS).where('customerId', '==', id).get();
+        return db.runTransaction(function (transaction) {
+            return Promise.all([transaction.get(totalsRef)]).then(function (snapshots) {
+                var totals = normalizeTotals(snapshots[0].exists ? snapshots[0].data() : null);
+                totals.customersCount = Math.max(0, totals.customersCount - 1);
+                if (summary.balance > 0) totals.debtorsCount = Math.max(0, totals.debtorsCount - 1);
+                transaction.delete(customerRef);
+                movements.docs.forEach(function (doc) { transaction.delete(doc.ref); });
+                transaction.set(totalsRef, Object.assign({}, totals, { updatedAt: Date.now() }));
+            });
+        });
+    }
+
+    async function loadLedger(customerId) {
+        state.ledgerLoading = true;
+        renderLedger();
+        try {
+            var snapshot = await collection(MOVEMENTS)
+                .where('customerId', '==', customerId)
+                .get();
+            state.ledger = snapshot.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data()); })
+                .sort(function (a, b) { return num(b.seq) - num(a.seq); })
+                .slice(0, LEDGER_LIMIT);
+        } catch (error) {
+            console.error('Unable to load the customer ledger:', error);
+            state.ledger = [];
+            notify('تعذر تحميل سجل الزبون: ' + (error && error.message ? error.message : 'خطأ غير معروف'));
+        } finally {
+            state.ledgerLoading = false;
+            renderLedger();
+        }
+    }
+
+    // ------------------------------------------------------------ live data
+
+    function subscribe() {
+        unsubscribe();
+        try {
+            var customersUnsub = collection(CUSTOMERS).onSnapshot(function (snapshot) {
+                state.customers = snapshot.docs.map(function (doc) {
+                    return Object.assign({ id: doc.id }, doc.data());
+                }).sort(function (a, b) {
+                    return normalizeSummary(b.summary).balance - normalizeSummary(a.summary).balance ||
+                        String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+                });
+                state.ready = true;
+                renderCustomers();
+                renderDebts();
+                renderSaleBlocks();
+                if (state.openCustomerId) renderCustomerDetail();
+            }, function (error) {
+                console.error('Customer list listener failed:', error);
+            });
+            var totalsUnsub = collection('stats').doc(TOTALS_DOC).onSnapshot(function (doc) {
+                state.totals = normalizeTotals(doc.exists ? doc.data() : null);
+                renderCustomers();
+                renderDebts();
+            }, function (error) {
+                console.error('Customer totals listener failed:', error);
+            });
+            state.unsubscribers = [customersUnsub, totalsUnsub];
+        } catch (error) {
+            console.error('Unable to watch the customer data:', error);
+        }
+    }
+
+    function unsubscribe() {
+        state.unsubscribers.forEach(function (fn) { try { fn(); } catch (error) { /* ignore */ } });
+        state.unsubscribers = [];
+    }
+
+    // ------------------------------------------------------------ UI markup
+
+    var MARKUP = [
+        '<div class="modal-backdrop xm-backdrop" id="customersModal" hidden>',
+        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="customersTitle">',
+        '    <button class="close-button" data-xm-close="customersModal" type="button" aria-label="إغلاق">×</button>',
+        '    <header class="xm-head">',
+        '      <div>',
+        '        <p class="eyebrow">دفتر الزبائن</p>',
+        '        <h2 id="customersTitle">الزبائن</h2>',
+        '      </div>',
+        '      <button class="xm-primary-pill" id="xmAddCustomer" type="button"><i class="fas fa-user-plus" aria-hidden="true"></i> زبون جديد</button>',
+        '    </header>',
+        '    <div class="xm-stat-strip" id="xmCustomerStats"></div>',
+        '    <div class="xm-search-row">',
+        '      <i class="fas fa-magnifying-glass" aria-hidden="true"></i>',
+        '      <input id="xmCustomerSearch" type="search" placeholder="ابحث بالاسم أو رقم الهاتف" autocomplete="off">',
+        '    </div>',
+        '    <div class="xm-cards" id="xmCustomerCards"></div>',
+        '  </section>',
+        '</div>',
+
+        '<div class="modal-backdrop xm-backdrop" id="customerDetailModal" hidden>',
+        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmCustomerName">',
+        '    <button class="close-button" data-xm-close="customerDetailModal" type="button" aria-label="إغلاق">×</button>',
+        '    <div id="xmCustomerDetail"></div>',
+        '  </section>',
+        '</div>',
+
+        '<div class="modal-backdrop xm-backdrop" id="xmCustomerFormModal" hidden>',
+        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmCustomerFormTitle">',
+        '    <button class="close-button" data-xm-close="xmCustomerFormModal" type="button" aria-label="إغلاق">×</button>',
+        '    <header class="xm-head"><div><p class="eyebrow">بيانات الزبون</p><h2 id="xmCustomerFormTitle">زبون جديد</h2></div></header>',
+        '    <form id="xmCustomerForm" class="xm-form" novalidate>',
+        '      <label for="xmCustomerName">الاسم <span class="xm-required">*</span></label>',
+        '      <input id="xmCustomerName" type="text" maxlength="120" required autocomplete="off">',
+        '      <label for="xmCustomerPhone">رقم الهاتف <span class="xm-optional">اختياري</span></label>',
+        '      <input id="xmCustomerPhone" type="tel" maxlength="40" dir="ltr" autocomplete="off">',
+        '      <label for="xmCustomerAddress">العنوان <span class="xm-optional">اختياري</span></label>',
+        '      <input id="xmCustomerAddress" type="text" maxlength="200" autocomplete="off">',
+        '      <label for="xmCustomerNotes">ملاحظات <span class="xm-optional">اختياري</span></label>',
+        '      <textarea id="xmCustomerNotes" rows="2" maxlength="400"></textarea>',
+        '      <p class="xm-error" id="xmCustomerError" role="alert"></p>',
+        '      <button class="primary-button" type="submit">حفظ</button>',
+        '    </form>',
+        '  </section>',
+        '</div>',
+
+        '<div class="modal-backdrop xm-backdrop" id="xmPaymentModal" hidden>',
+        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmPaymentTitle">',
+        '    <button class="close-button" data-xm-close="xmPaymentModal" type="button" aria-label="إغلاق">×</button>',
+        '    <header class="xm-head"><div><p class="eyebrow">سداد</p><h2 id="xmPaymentTitle">تسجيل سداد</h2></div></header>',
+        '    <p class="xm-pay-customer" id="xmPaymentCustomer"></p>',
+        '    <form id="xmPaymentForm" class="xm-form" novalidate>',
+        '      <label for="xmPaymentAmount">المبلغ</label>',
+        '      <input id="xmPaymentAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
+        '      <div class="xm-quick-amounts" id="xmQuickAmounts"></div>',
+        '      <label for="xmPaymentDate">التاريخ</label>',
+        '      <input id="xmPaymentDate" type="date">',
+        '      <label for="xmPaymentNote">ملاحظة <span class="xm-optional">اختياري</span></label>',
+        '      <input id="xmPaymentNote" type="text" maxlength="200" autocomplete="off">',
+        '      <p class="xm-error" id="xmPaymentError" role="alert"></p>',
+        '      <button class="primary-button" type="submit">تسجيل السداد</button>',
+        '    </form>',
+        '  </section>',
+        '</div>',
+
+        '<div class="modal-backdrop xm-backdrop" id="debtsModal" hidden>',
+        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="debtsTitle">',
+        '    <button class="close-button" data-xm-close="debtsModal" type="button" aria-label="إغلاق">×</button>',
+        '    <header class="xm-head"><div><p class="eyebrow">المطالبات</p><h2 id="debtsTitle">الديون</h2></div></header>',
+        '    <div class="xm-debt-hero" id="xmDebtHero"></div>',
+        '    <div class="xm-debt-list" id="xmDebtList"></div>',
+        '  </section>',
+        '</div>'
+    ].join('\n');
+
+    function el(id) {
+        return document.getElementById(id);
+    }
+
+    function openModal(id) {
+        var modal = el(id);
+        if (modal) modal.hidden = false;
+    }
+
+    function closeModal(id) {
+        var modal = el(id);
+        if (modal) modal.hidden = true;
+    }
+
+    // ------------------------------------------------------------ customers list
+
+    function filteredCustomers() {
+        var term = state.search.trim().toLowerCase();
+        if (!term) return state.customers;
+        return state.customers.filter(function (customer) {
+            var haystack = (String(customer.name || '') + ' ' + String(customer.phone || '') + ' ' +
+                String(customer.address || '')).toLowerCase();
+            return haystack.indexOf(term) !== -1;
+        });
+    }
+
+    function renderCustomers() {
+        var stats = el('xmCustomerStats');
+        if (stats) {
+            stats.innerHTML = [
+                '<div class="xm-stat"><span>إجمالي الديون</span><strong class="is-debt">' + money(state.totals.totalDebt) + '</strong></div>',
+                '<div class="xm-stat"><span>المسدَّد</span><strong class="is-paid">' + money(state.totals.totalPaid) + '</strong></div>',
+                '<div class="xm-stat"><span>زبائن</span><strong>' + state.totals.customersCount + '</strong></div>'
+            ].join('');
+        }
+        var list = el('xmCustomerCards');
+        if (!list) return;
+        if (!state.customers.length) {
+            list.innerHTML = '<div class="xm-empty"><i class="fas fa-users" aria-hidden="true"></i>' +
+                '<strong>لا يوجد زبائن بعد</strong><span>أضف أول زبون لتبدأ بربط المبيعات والأديان به.</span></div>';
+            return;
+        }
+        var customers = filteredCustomers();
+        if (!customers.length) {
+            list.innerHTML = '<div class="xm-empty"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>' +
+                '<strong>لا نتائج</strong><span>جرّب اسمًا أو رقم هاتف آخر.</span></div>';
+            return;
+        }
+        list.innerHTML = customers.map(function (customer) {
+            var summary = normalizeSummary(customer.summary);
+            var hasDebt = summary.balance > 0;
+            var meta = [];
+            if (customer.phone) meta.push('<span class="xm-chip"><i class="fas fa-phone" aria-hidden="true"></i>' + escapeHtml(customer.phone) + '</span>');
+            if (customer.address) meta.push('<span class="xm-chip"><i class="fas fa-location-dot" aria-hidden="true"></i>' + escapeHtml(customer.address) + '</span>');
+            return [
+                '<article class="xm-card' + (hasDebt ? ' has-debt' : '') + '" data-customer="' + escapeHtml(customer.id) + '" tabindex="0" role="button">',
+                '  <div class="xm-card-top">',
+                '    <span class="xm-avatar' + (hasDebt ? ' is-debt' : '') + '">' + escapeHtml(initials(customer.name)) + '</span>',
+                '    <div class="xm-card-id">',
+                '      <h3>' + escapeHtml(customer.name) + '</h3>',
+                hasDebt
+                    ? '<span class="xm-badge is-debt">عليه ' + money(summary.balance) + '</span>'
+                    : '<span class="xm-badge is-clear">لا دين</span>',
+                '    </div>',
+                '  </div>',
+                meta.length ? '<div class="xm-card-meta">' + meta.join('') + '</div>' : '',
+                customer.notes ? '<p class="xm-card-note">' + escapeHtml(customer.notes) + '</p>' : '',
+                '  <div class="xm-card-stats">',
+                '    <div><span>المشتريات</span><strong>' + money(summary.totalPurchases) + '</strong></div>',
+                '    <div><span>السداد</span><strong class="is-paid">' + money(summary.totalPaid) + '</strong></div>',
+                '    <div><span>الدين</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + money(summary.balance) + '</strong></div>',
+                '  </div>',
+                '</article>'
+            ].join('');
+        }).join('');
+    }
+
+    function openCustomers() {
+        state.search = '';
+        var search = el('xmCustomerSearch');
+        if (search) search.value = '';
+        renderCustomers();
+        openModal('customersModal');
+    }
+
+    // ------------------------------------------------------------ customer detail
+
+    function openCustomer(id) {
+        state.openCustomerId = id;
+        state.ledger = [];
+        renderCustomerDetail();
+        openModal('customerDetailModal');
+        loadLedger(id);
+    }
+
+    function renderCustomerDetail() {
+        var host = el('xmCustomerDetail');
+        if (!host) return;
+        var customer = state.customers.find(function (entry) { return entry.id === state.openCustomerId; });
+        if (!customer) {
+            host.innerHTML = '<div class="xm-empty"><strong>الزبون غير موجود</strong><span>ربما حُذف من جهاز آخر.</span></div>';
+            return;
+        }
+        var summary = normalizeSummary(customer.summary);
+        var hasDebt = summary.balance > 0;
+        var meta = [];
+        if (customer.phone) meta.push('<span class="xm-chip"><i class="fas fa-phone" aria-hidden="true"></i>' + escapeHtml(customer.phone) + '</span>');
+        if (customer.address) meta.push('<span class="xm-chip"><i class="fas fa-location-dot" aria-hidden="true"></i>' + escapeHtml(customer.address) + '</span>');
+        host.innerHTML = [
+            '<header class="xm-detail-head">',
+            '  <span class="xm-avatar xm-avatar-lg' + (hasDebt ? ' is-debt' : '') + '">' + escapeHtml(initials(customer.name)) + '</span>',
+            '  <div class="xm-detail-id">',
+            '    <p class="eyebrow">كشف حساب</p>',
+            '    <h2 id="xmCustomerName">' + escapeHtml(customer.name) + '</h2>',
+            meta.length ? '<div class="xm-card-meta">' + meta.join('') + '</div>' : '',
+            '  </div>',
+            '</header>',
+            customer.notes ? '<p class="xm-detail-note">' + escapeHtml(customer.notes) + '</p>' : '',
+            '<div class="xm-detail-stats">',
+            '  <div><span>المشتريات</span><strong>' + money(summary.totalPurchases) + '</strong></div>',
+            '  <div><span>السداد</span><strong class="is-paid">' + money(summary.totalPaid) + '</strong></div>',
+            '  <div class="is-strong"><span>الدين المتبقي</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + money(summary.balance) + '</strong></div>',
+            '</div>',
+            hasDebt && summary.oldestDebtAt
+                ? '<p class="xm-oldest">أقدم دين قائم منذ ' + formatDay(summary.oldestDebtAt) + '</p>'
+                : '',
+            '<div class="xm-actions">',
+            hasDebt
+                ? '  <button class="xm-action is-primary" data-xm-pay="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تسجيل سداد</button>'
+                : '  <button class="xm-action is-primary" type="button" disabled><i class="fas fa-circle-check" aria-hidden="true"></i> لا دين مستحق</button>',
+            '  <button class="xm-action" data-xm-edit="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>',
+            '  <button class="xm-action" data-xm-share="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-share-nodes" aria-hidden="true"></i> مشاركة الكشف</button>',
+            '  <button class="xm-action is-danger" data-xm-delete="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button>',
+            '</div>',
+            '<h3 class="xm-section-title">سجل الحركات</h3>',
+            '<div class="xm-ledger" id="xmLedger"></div>'
+        ].join('');
+        renderLedger();
+    }
+
+    function renderLedger() {
+        var host = el('xmLedger');
+        if (!host) return;
+        if (state.ledgerLoading) {
+            host.innerHTML = '<div class="xm-empty is-compact"><span>جارٍ تحميل السجل…</span></div>';
+            return;
+        }
+        if (!state.ledger.length) {
+            host.innerHTML = '<div class="xm-empty is-compact"><i class="fas fa-receipt" aria-hidden="true"></i>' +
+                '<span>لا حركات بعد. أول بيع مرتبط بهذا الزبون سيظهر هنا.</span></div>';
+            return;
+        }
+        host.innerHTML = state.ledger.map(function (movement) {
+            var kind = movement.kind || 'sale';
+            var isPayment = kind === 'payment';
+            var isCancel = kind === 'cancel';
+            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي');
+            var icon = isPayment ? 'fa-hand-holding-dollar' : isCancel ? 'fa-rotate-left' : 'fa-cart-shopping';
+            var items = Array.isArray(movement.items) ? movement.items : [];
+            var itemsText = items.map(function (item) {
+                return escapeHtml(item.name) + (num(item.quantity) > 1 ? ' × ' + num(item.quantity) : '');
+            }).join(' · ');
+            var secondary = movement.secondaryEnabled && movement.exchangeRate
+                ? '<span class="xm-ledger-secondary">' + money(round2(num(isPayment ? movement.paidDelta : movement.totalDelta) * num(movement.exchangeRate))).replace('$', escapeHtml(movement.secondaryName || '')) + '</span>'
+                : '';
+            return [
+                '<article class="xm-ledger-row ' + (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : (movement.paymentType === 'debt' ? 'is-debt' : 'is-cash')) + '">',
+                '  <span class="xm-ledger-icon"><i class="fas ' + icon + '" aria-hidden="true"></i></span>',
+                '  <div class="xm-ledger-body">',
+                '    <div class="xm-ledger-top"><strong>' + label + (num(movement.invoiceNumber) ? ' · ' + num(movement.invoiceNumber) : '') + '</strong>',
+                '      <b class="' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' + (isPayment ? '−' : '') + money(Math.abs(isPayment ? num(movement.paidDelta) : num(movement.totalDelta))) + '</b></div>',
+                itemsText ? '    <p class="xm-ledger-items">' + itemsText + '</p>' : '',
+                '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span>' + secondary + '</div>',
+                movement.note ? '    <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
+                '  </div>',
+                '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + money(num(movement.balanceAfter)) + '</strong></span>',
+                '</article>'
+            ].join('');
+        }).join('');
+    }
+
+    // ------------------------------------------------------------ debts
+
+    function renderDebts() {
+        var hero = el('xmDebtHero');
+        if (hero) {
+            hero.innerHTML = [
+                '<div class="xm-debt-total"><span>إجمالي الديون</span><strong>' + money(state.totals.totalDebt) + '</strong></div>',
+                '<div class="xm-debt-split">',
+                '  <div><span>المسدَّد</span><strong class="is-paid">' + money(state.totals.totalPaid) + '</strong></div>',
+                '  <div><span>المدينون</span><strong>' + state.totals.debtorsCount + '</strong></div>',
+                '</div>'
+            ].join('');
+        }
+        var list = el('xmDebtList');
+        if (!list) return;
+        var debtors = state.customers.filter(function (customer) {
+            return normalizeSummary(customer.summary).balance > 0;
+        }).sort(function (a, b) {
+            return normalizeSummary(b.summary).balance - normalizeSummary(a.summary).balance;
+        });
+        if (!debtors.length) {
+            list.innerHTML = '<div class="xm-empty"><i class="fas fa-circle-check" aria-hidden="true"></i>' +
+                '<strong>لا ديون قائمة</strong><span>كل الحسابات مسددة.</span></div>';
+            return;
+        }
+        list.innerHTML = debtors.map(function (customer) {
+            var summary = normalizeSummary(customer.summary);
+            return [
+                '<article class="xm-debt-row">',
+                '  <span class="xm-avatar is-debt">' + escapeHtml(initials(customer.name)) + '</span>',
+                '  <div class="xm-debt-body">',
+                '    <strong>' + escapeHtml(customer.name) + '</strong>',
+                '    <span class="xm-debt-since">' + (summary.oldestDebtAt ? 'منذ ' + formatDay(summary.oldestDebtAt) : 'دين قائم') + '</span>',
+                '  </div>',
+                '  <div class="xm-debt-amount">' + money(summary.balance) + '</div>',
+                '  <button class="xm-action is-primary is-compact" data-xm-pay="' + escapeHtml(customer.id) + '" type="button">سداد</button>',
+                '</article>'
+            ].join('');
+        }).join('');
+    }
+
+    // ------------------------------------------------------------ forms
+
+    function openCustomerForm(customer) {
+        state.pendingDeleteId = '';
+        var form = el('xmCustomerForm');
+        if (!form) return;
+        form.reset();
+        el('xmCustomerError').textContent = '';
+        form.dataset.customerId = customer ? customer.id : '';
+        el('xmCustomerFormTitle').textContent = customer ? 'تعديل بيانات الزبون' : 'زبون جديد';
+        if (customer) {
+            el('xmCustomerName').value = customer.name || '';
+            el('xmCustomerPhone').value = customer.phone || '';
+            el('xmCustomerAddress').value = customer.address || '';
+            el('xmCustomerNotes').value = customer.notes || '';
+        }
+        openModal('xmCustomerFormModal');
+        window.setTimeout(function () { el('xmCustomerName').focus(); }, 60);
+    }
+
+    function openPayment(customerId) {
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (!customer) return;
+        var summary = normalizeSummary(customer.summary);
+        var form = el('xmPaymentForm');
+        form.reset();
+        form.dataset.customerId = customerId;
+        el('xmPaymentError').textContent = '';
+        el('xmPaymentCustomer').textContent = customer.name + (summary.balance > 0 ? ' · الدين الحالي ' + money(summary.balance) : ' · لا دين');
+        el('xmPaymentAmount').value = summary.balance > 0 ? String(round2(summary.balance)) : '';
+        el('xmPaymentDate').value = new Date().toISOString().slice(0, 10);
+        var quick = el('xmQuickAmounts');
+        quick.innerHTML = summary.balance > 0
+            ? '<button type="button" data-xm-amount="' + round2(summary.balance) + '">كامل الدين</button>' +
+              '<button type="button" data-xm-amount="' + round2(summary.balance / 2) + '">النصف</button>'
+            : '';
+        openModal('xmPaymentModal');
+        window.setTimeout(function () { el('xmPaymentAmount').focus(); }, 60);
+    }
+
+    function paymentTimestamp() {
+        var value = el('xmPaymentDate').value;
+        if (!value) return Date.now();
+        var today = new Date().toISOString().slice(0, 10);
+        if (value === today) return Date.now();
+        var parsed = Date.parse(value + 'T12:00:00');
+        return Number.isFinite(parsed) ? parsed : Date.now();
+    }
+
+    function statementText(customer) {
+        var summary = normalizeSummary(customer.summary);
+        var lines = [];
+        lines.push('كشف حساب — ' + customer.name);
+        if (customer.phone) lines.push('الهاتف: ' + customer.phone);
+        lines.push('إجمالي المشتريات: ' + money(summary.totalPurchases));
+        lines.push('إجمالي السداد: ' + money(summary.totalPaid));
+        lines.push('الدين المتبقي: ' + money(summary.balance));
+        if (summary.balance > 0 && summary.oldestDebtAt) lines.push('أقدم دين قائم: ' + formatDay(summary.oldestDebtAt));
+        lines.push('');
+        lines.push('الحركات:');
+        state.ledger.slice().reverse().forEach(function (movement) {
+            var isPayment = movement.kind === 'payment';
+            var isCancel = movement.kind === 'cancel';
+            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي');
+            var amount = isPayment ? num(movement.paidDelta) : num(movement.totalDelta);
+            lines.push('• ' + formatDay(movement.timestamp) + ' — ' + label + ': ' + money(amount) +
+                ' — الرصيد: ' + money(num(movement.balanceAfter)));
+        });
+        return lines.join('\n');
+    }
+
+    async function shareStatement(customerId) {
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (!customer) return;
+        if (!state.ledger.length) await loadLedger(customerId);
+        var text = statementText(customer);
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                notify('تم نسخ كشف الحساب؛ يمكنك لصقه في واتساب.');
+                return;
+            }
+        } catch (error) {
+            console.error('Clipboard write failed:', error);
+        }
+        var area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', 'readonly');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); notify('تم نسخ كشف الحساب؛ يمكنك لصقه في واتساب.'); }
+        catch (error) { notify('تعذر النسخ تلقائيًا. حدّد النص يدويًا.'); }
+        document.body.removeChild(area);
+    }
+
+    // ------------------------------------------------------------ sale integration
+
+    function saleBlockHtml(prefix, label) {
+        return [
+            '<div class="xm-sale-block" id="' + prefix + 'CustomerBlock">',
+            '  <div class="xm-sale-head"><span class="xm-sale-label">' + label + '</span>',
+            '    <div class="xm-seg" role="group" aria-label="طريقة الدفع">',
+            '      <button type="button" data-xm-pay-type="cash" class="is-active" data-prefix="' + prefix + '">كاش</button>',
+            '      <button type="button" data-xm-pay-type="debt" data-prefix="' + prefix + '">دين</button>',
+            '    </div>',
+            '  </div>',
+            '  <div class="xm-sale-customer">',
+            '    <select id="' + prefix + 'CustomerSelect" data-prefix="' + prefix + '"><option value="">بدون زبون</option></select>',
+            '    <button type="button" class="xm-mini-add" data-xm-new-customer="' + prefix + '" aria-label="زبون جديد"><i class="fas fa-plus" aria-hidden="true"></i></button>',
+            '  </div>',
+            '  <p class="xm-sale-hint" id="' + prefix + 'CustomerHint"></p>',
+            '</div>'
+        ].join('');
+    }
+
+    function renderSaleBlocks() {
+        ['invoice', 'sale'].forEach(function (prefix) {
+            var select = el(prefix + 'CustomerSelect');
+            if (!select) return;
+            var selection = state.selection[prefix];
+            var current = selection.customerId;
+            select.innerHTML = '<option value="">بدون زبون</option>' + state.customers.map(function (customer) {
+                var summary = normalizeSummary(customer.summary);
+                var suffix = summary.balance > 0 ? ' — عليه ' + money(summary.balance) : '';
+                return '<option value="' + escapeHtml(customer.id) + '">' + escapeHtml(customer.name) + suffix + '</option>';
+            }).join('');
+            select.value = current || '';
+            var hint = el(prefix + 'CustomerHint');
+            var customer = state.customers.find(function (entry) { return entry.id === select.value; });
+            if (hint) {
+                if (selection.type === 'debt') {
+                    hint.textContent = customer
+                        ? 'الدين الحالي على ' + customer.name + ': ' + money(normalizeSummary(customer.summary).balance)
+                        : 'اختر الزبون — البيع بالدين يتطلب زبونًا.';
+                } else {
+                    hint.textContent = customer ? 'سيُسجَّل البيع نقدًا في حساب ' + customer.name + '.' : 'البيع نقدًا دون ربط بزبون.';
+                }
+                hint.classList.toggle('is-warning', selection.type === 'debt' && !customer);
+            }
+        });
+    }
+
+    function bindSaleBlock(prefix) {
+        var block = el(prefix + 'CustomerBlock');
+        if (!block) return;
+        block.addEventListener('click', function (event) {
+            var typeButton = event.target.closest('[data-xm-pay-type]');
+            if (typeButton) {
+                var type = typeButton.getAttribute('data-xm-pay-type');
+                state.selection[prefix].type = type;
+                state.selection[prefix].dirty = true;
+                block.querySelectorAll('[data-xm-pay-type]').forEach(function (button) {
+                    button.classList.toggle('is-active', button.getAttribute('data-xm-pay-type') === type);
+                });
+                renderSaleBlocks();
+                return;
+            }
+            var addButton = event.target.closest('[data-xm-new-customer]');
+            if (addButton) {
+                state.selection[prefix].dirty = true;
+                openCustomerForm(null);
+            }
+        });
+        var select = el(prefix + 'CustomerSelect');
+        if (select) {
+            select.addEventListener('change', function () {
+                state.selection[prefix].customerId = select.value;
+                state.selection[prefix].dirty = true;
+                if (prefix === 'invoice') fillInvoiceCustomer(select.value);
+                renderSaleBlocks();
+            });
+        }
+    }
+
+    function fillInvoiceCustomer(customerId) {
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (!customer) return;
+        var nameInput = el('invoiceCustomerName');
+        var phoneInput = el('invoiceCustomerPhone');
+        var addressInput = el('invoiceCustomerAddress');
+        if (nameInput && !nameInput.value.trim()) nameInput.value = customer.name || '';
+        if (phoneInput && !phoneInput.value.trim()) phoneInput.value = customer.phone || '';
+        if (addressInput && !addressInput.value.trim()) addressInput.value = customer.address || '';
+    }
+
+    function saleSelectionValid(prefix) {
+        var selection = state.selection[prefix];
+        return selection.type !== 'debt' || Boolean(selection.customerId);
+    }
+
+    // When an invoice or a sale is opened for editing, the block shows the link that is
+    // already stored for it, so saving an edit cannot silently change the customer or
+    // the payment type.
+    function syncSelectionFromRecord(prefix) {
+        var context = ctx();
+        var editing = null;
+        if (context) {
+            if (prefix === 'invoice' && context.editingInvoice) editing = context.editingInvoice();
+            if (prefix === 'sale' && context.editingSale) editing = context.editingSale();
+        }
+        var saleId = editing && editing.saleId;
+        if (!saleId) {
+            resetSelection(prefix);
+            return;
+        }
+        getMovement('sale_' + movementKey(saleId)).then(function (movement) {
+            state.selection[prefix] = {
+                dirty: false,
+                customerId: movement ? movement.customerId : '',
+                type: movement ? (movement.paymentType || 'cash') : 'cash'
+            };
+            var block = el(prefix + 'CustomerBlock');
+            if (block) {
+                block.querySelectorAll('[data-xm-pay-type]').forEach(function (button) {
+                    button.classList.toggle('is-active', button.getAttribute('data-xm-pay-type') === state.selection[prefix].type);
+                });
+            }
+            renderSaleBlocks();
+        }).catch(function (error) {
+            console.warn('Unable to restore the sale customer link:', error);
+        });
+    }
+
+    function watchSaleScreens() {
+        [['invoiceSaleModal', 'invoice'], ['saleModal', 'sale']].forEach(function (pair) {
+            var modal = el(pair[0]);
+            if (!modal) return;
+            var wasOpen = !modal.hidden;
+            new MutationObserver(function () {
+                var isOpen = !modal.hidden;
+                if (isOpen && !wasOpen) syncSelectionFromRecord(pair[1]);
+                wasOpen = isOpen;
+            }).observe(modal, { attributes: true, attributeFilter: ['hidden'] });
+        });
+    }
+
+    function resetSelection(prefix) {
+        state.selection[prefix] = { dirty: false, customerId: '', type: 'cash' };
+        var block = el(prefix + 'CustomerBlock');
+        if (block) {
+            block.querySelectorAll('[data-xm-pay-type]').forEach(function (button) {
+                button.classList.toggle('is-active', button.getAttribute('data-xm-pay-type') === 'cash');
+            });
+        }
+        renderSaleBlocks();
+    }
+
+    // ------------------------------------------------------------ wiring
+
+    function injectUi() {
+        var holder = document.createElement('div');
+        holder.innerHTML = MARKUP;
+        while (holder.firstChild) document.body.appendChild(holder.firstChild);
+
+        // menu entries
+        var menu = el('toolbarMenu');
+        if (menu && !el('xmMenuCustomers')) {
+            var customersButton = document.createElement('button');
+            customersButton.className = 'toolbar-menu-item';
+            customersButton.id = 'xmMenuCustomers';
+            customersButton.type = 'button';
+            customersButton.innerHTML = '<i class="fas fa-users" aria-hidden="true"></i><span>الزبائن</span>';
+            var debtsButton = document.createElement('button');
+            debtsButton.className = 'toolbar-menu-item';
+            debtsButton.id = 'xmMenuDebts';
+            debtsButton.type = 'button';
+            debtsButton.innerHTML = '<i class="fas fa-file-invoice-dollar" aria-hidden="true"></i><span>الديون</span>';
+            var anchor = el('accountMenuButton');
+            if (anchor && anchor.parentNode === menu) {
+                menu.insertBefore(customersButton, anchor);
+                menu.insertBefore(debtsButton, anchor);
+            } else {
+                menu.appendChild(customersButton);
+                menu.appendChild(debtsButton);
+            }
+        }
+
+        // payment block inside the two sale screens
+        var invoiceForm = el('invoiceSaleForm');
+        if (invoiceForm && !el('invoiceCustomerBlock')) {
+            var invoiceHolder = document.createElement('div');
+            invoiceHolder.innerHTML = saleBlockHtml('invoice', 'الدفع والزبون');
+            var totals = invoiceForm.querySelector('.bulk-confirmation-total-summary');
+            if (totals && totals.parentNode) totals.parentNode.insertBefore(invoiceHolder.firstChild, totals.nextSibling);
+            else invoiceForm.appendChild(invoiceHolder.firstChild);
+        }
+        var saleForm = el('saleForm');
+        if (saleForm && !el('saleCustomerBlock')) {
+            var saleHolder = document.createElement('div');
+            saleHolder.innerHTML = saleBlockHtml('sale', 'الدفع والزبون');
+            var note = el('saleNote');
+            var noteField = note && note.closest('.sale-note-field');
+            if (noteField && noteField.parentNode) noteField.parentNode.insertBefore(saleHolder.firstChild, noteField.nextSibling);
+            else saleForm.appendChild(saleHolder.firstChild);
+        }
+
+        bindSaleBlock('invoice');
+        bindSaleBlock('sale');
+        watchSaleScreens();
+
+        // customers screen
+        el('xmAddCustomer').addEventListener('click', function () { openCustomerForm(null); });
+        el('xmCustomerSearch').addEventListener('input', function () {
+            state.search = this.value;
+            renderCustomers();
+        });
+        el('xmCustomerCards').addEventListener('click', function (event) {
+            var card = event.target.closest('[data-customer]');
+            if (card) openCustomer(card.getAttribute('data-customer'));
+        });
+        el('xmCustomerCards').addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            var card = event.target.closest('[data-customer]');
+            if (!card) return;
+            event.preventDefault();
+            openCustomer(card.getAttribute('data-customer'));
+        });
+
+        // detail actions
+        el('customerDetailModal').addEventListener('click', function (event) {
+            var pay = event.target.closest('[data-xm-pay]');
+            if (pay) { openPayment(pay.getAttribute('data-xm-pay')); return; }
+            var edit = event.target.closest('[data-xm-edit]');
+            if (edit) {
+                var customer = state.customers.find(function (entry) { return entry.id === edit.getAttribute('data-xm-edit'); });
+                openCustomerForm(customer || null);
+                return;
+            }
+            var share = event.target.closest('[data-xm-share]');
+            if (share) { shareStatement(share.getAttribute('data-xm-share')); return; }
+            var remove = event.target.closest('[data-xm-delete]');
+            if (remove) { confirmDelete(remove.getAttribute('data-xm-delete')); }
+        });
+
+        el('debtsModal').addEventListener('click', function (event) {
+            var pay = event.target.closest('[data-xm-pay]');
+            if (pay) openPayment(pay.getAttribute('data-xm-pay'));
+        });
+
+        el('xmQuickAmounts').addEventListener('click', function (event) {
+            var button = event.target.closest('[data-xm-amount]');
+            if (button) el('xmPaymentAmount').value = button.getAttribute('data-xm-amount');
+        });
+
+        document.querySelectorAll('[data-xm-close]').forEach(function (button) {
+            button.addEventListener('click', function () { closeModal(button.getAttribute('data-xm-close')); });
+        });
+
+        el('xmCustomerForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            var error = el('xmCustomerError');
+            error.textContent = '';
+            var submit = this.querySelector('button[type="submit"]');
+            submit.disabled = true;
+            try {
+                await saveCustomer({
+                    id: this.dataset.customerId || '',
+                    name: el('xmCustomerName').value,
+                    phone: el('xmCustomerPhone').value,
+                    address: el('xmCustomerAddress').value,
+                    notes: el('xmCustomerNotes').value
+                });
+                closeModal('xmCustomerFormModal');
+                notify('تم حفظ بيانات الزبون.');
+                // a customer created from a sale screen is selected straight away
+                ['invoice', 'sale'].forEach(function (prefix) {
+                    if (!state.selection[prefix].dirty) return;
+                    var select = el(prefix + 'CustomerSelect');
+                    if (!select) return;
+                    var newest = state.customers.slice().sort(function (a, b) { return num(b.createdAt) - num(a.createdAt); })[0];
+                    if (newest) {
+                        state.selection[prefix].customerId = newest.id;
+                        select.value = newest.id;
+                        if (prefix === 'invoice') fillInvoiceCustomer(newest.id);
+                    }
+                });
+                renderSaleBlocks();
+            } catch (saveError) {
+                error.textContent = saveError && saveError.message ? saveError.message : 'تعذر الحفظ.';
+            } finally {
+                submit.disabled = false;
+            }
+        });
+
+        el('xmPaymentForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            var error = el('xmPaymentError');
+            error.textContent = '';
+            var submit = this.querySelector('button[type="submit"]');
+            var customerId = this.dataset.customerId;
+            submit.disabled = true;
+            try {
+                await recordPayment(customerId, num(el('xmPaymentAmount').value), el('xmPaymentNote').value, paymentTimestamp());
+                closeModal('xmPaymentModal');
+                notify('تم تسجيل السداد وتحديث الدين.');
+                if (state.openCustomerId === customerId) loadLedger(customerId);
+            } catch (paymentError) {
+                error.textContent = paymentError && paymentError.message ? paymentError.message : 'تعذر تسجيل السداد.';
+            } finally {
+                submit.disabled = false;
+            }
+        });
+
+        el('xmMenuCustomers').addEventListener('click', openCustomers);
+        el('xmMenuDebts').addEventListener('click', function () { renderDebts(); openModal('debtsModal'); });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') return;
+            ['customersModal', 'customerDetailModal', 'xmCustomerFormModal', 'xmPaymentModal', 'debtsModal'].forEach(closeModal);
+        });
+    }
+
+    function confirmDelete(customerId) {
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (!customer) return;
+        var summary = normalizeSummary(customer.summary);
+        if (summary.balance > 0.004) {
+            notify('لا يمكن حذف زبون عليه دين قائم. سدّد الدين أولًا.');
+            return;
+        }
+        if (!window.confirm('حذف الزبون "' + customer.name + '" مع سجلاته؟')) return;
+        deleteCustomer(customerId).then(function () {
+            closeModal('customerDetailModal');
+            notify('تم حذف الزبون.');
+        }).catch(function (error) {
+            notify(error && error.message ? error.message : 'تعذر حذف الزبون.');
+        });
+    }
+
+    // ------------------------------------------------------------ boot
+
+    function boot() {
+        if (state.ready) return;
+        if (!document.getElementById('toolbarMenu')) return;
+        injectUi();
+        state.ready = true;
+        var context = ctx();
+        if (context && context.uid && context.uid()) subscribe();
+    }
+
+    // The app rebuilds the sale screens when the account changes; re-apply the blocks.
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            boot();
+            renderSaleBlocks();
+        }
+    });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        window.setTimeout(boot, 0);
+    }
+
+    global.XMetalCustomers = {
+        boot: boot,
+        refresh: function () { subscribe(); renderSaleBlocks(); },
+        open: openCustomers,
+        openDebts: function () { renderDebts(); openModal('debtsModal'); },
+        recordInvoiceSale: recordInvoiceSale,
+        reverseInvoiceSale: reverseInvoiceSale,
+        recordQuickSale: recordQuickSale,
+        reverseQuickSale: reverseQuickSale,
+        recordPayment: recordPayment,
+        saveCustomer: saveCustomer,
+        deleteCustomer: deleteCustomer,
+        selection: state.selection,
+        saleSelectionValid: saleSelectionValid,
+        resetSelection: resetSelection,
+        customers: function () { return state.customers.slice(); },
+        totals: function () { return Object.assign({}, state.totals); }
+    };
+})(window);

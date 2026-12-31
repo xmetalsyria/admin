@@ -23,7 +23,9 @@
         'purchaseInvoices',
         'purchaseOrders',
         'balanceVerifications',
-        'inventoryCountSessions'
+        'inventoryCountSessions',
+        'customers',
+        'customerMovements'
     ]);
     var QUERY_INDEXES = [
         { name: 'byUidPathId', keyPath: ['uid', 'path', 'id'] },
