@@ -29,6 +29,7 @@
         ledger: [],
         ledgerLoading: false,
         paymentMethods: [],
+        paymentCurrency: 'primary',
         unsubscribers: [],
         selection: {
             invoice: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' },
@@ -65,8 +66,11 @@
         return Number.isFinite(parsed) ? parsed : 0;
     }
 
+    // Money is kept at working precision (6 decimals) so a price entered in the
+    // secondary currency survives the round trip: 5000 / 14500 must come back as
+    // exactly 5000, never 4930. Display formatting does its own rounding.
     function round2(value) {
-        return Math.round((num(value) + Number.EPSILON) * 100) / 100;
+        return Math.round((num(value) + Number.EPSILON) * 1e10) / 1e10;
     }
 
     function numberText(value) {
@@ -387,9 +391,33 @@
                         paymentMethodName: movement.methodName || ''
                     }, { merge: true });
                 }
-                return { summary: summary, totals: totals };
+                return { summary: summary, totals: totals, replaced: Boolean(existing) };
             });
+        }).then(function (result) {
+            if (result && result.replaced) return recomputeBalances(movement.customerId).then(function () { return result; });
+            return result;
         });
+    }
+
+    // Editing an earlier movement changes every later running balance, so the stored
+    // balanceAfter values are rebuilt in order after the edit.
+    async function recomputeBalances(customerId) {
+        if (!customerId) return;
+        var snapshot = await collection(MOVEMENTS).where('customerId', '==', customerId).get();
+        var rows = snapshot.docs.map(function (doc) {
+            return { ref: doc.ref, id: doc.id, data: doc.data() };
+        }).sort(function (a, b) { return num(a.data.seq) - num(b.data.seq); });
+        var balance = 0;
+        var batch = database().batch();
+        var changed = 0;
+        rows.forEach(function (row) {
+            balance = round2(balance + num(row.data.balanceDelta));
+            if (round2(num(row.data.balanceAfter)) !== balance) {
+                batch.update(row.ref, { balanceAfter: balance });
+                changed += 1;
+            }
+        });
+        if (changed) await batch.commit();
     }
 
     async function removeMovement(id) {
@@ -494,6 +522,10 @@
             paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
             paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
             paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
+            saleCurrency: invoice.saleCurrency || 'primary',
+            saleExchangeRate: num(invoice.exchangeRateAtSale) || null,
+            saleTotalOriginal: invoice.saleCurrency === 'secondary' && num(invoice.exchangeRateAtSale)
+                ? round2(total * num(invoice.exchangeRateAtSale)) : null,
             note: invoice.invoiceNote || '',
             timestamp: num(invoice.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
@@ -539,6 +571,10 @@
             paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
             paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
             paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
+            saleCurrency: sale.saleCurrency || 'primary',
+            saleExchangeRate: num(sale.exchangeRateAtSale) || null,
+            saleTotalOriginal: sale.saleCurrency === 'secondary' && num(sale.exchangeRateAtSale)
+                ? round2(total * num(sale.exchangeRateAtSale)) : null,
             note: sale.note || '',
             timestamp: num(sale.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
@@ -796,15 +832,16 @@
         '    <header class="xm-head"><div><p class="eyebrow">سداد</p><h2 id="xmPaymentTitle">تسجيل سداد</h2></div></header>',
         '    <p class="xm-pay-customer" id="xmPaymentCustomer"></p>',
         '    <form id="xmPaymentForm" class="xm-form" novalidate>',
-        '      <label for="xmPaymentAmount">المبلغ <span class="xm-optional" id="xmPaymentAmountUnit"></span></label>',
+        '      <div class="xm-amount-head">',
+        '        <label for="xmPaymentAmount">المبلغ</label>',
+        '        <button type="button" class="xm-currency-switch" id="xmPaymentCurrencyToggle" hidden aria-label="تبديل عملة السداد" title="تبديل عملة السداد">',
+        '          <i class="fas fa-right-left" aria-hidden="true"></i><span id="xmPaymentCurrencyLabel">$</span>',
+        '        </button>',
+        '      </div>',
         '      <input id="xmPaymentAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
         '      <div class="xm-quick-amounts" id="xmQuickAmounts"></div>',
         '      <label for="xmPaymentMethod">طريقة الدفع</label>',
         '      <select id="xmPaymentMethod"></select>',
-        '      <div id="xmPaymentCurrencyWrap" hidden>',
-        '        <label for="xmPaymentCurrency">عملة السداد</label>',
-        '        <select id="xmPaymentCurrency"></select>',
-        '      </div>',
         '      <label for="xmPaymentDate">التاريخ</label>',
         '      <input id="xmPaymentDate" type="date">',
         '      <label for="xmPaymentNote">ملاحظة <span class="xm-optional">اختياري</span></label>',
@@ -1011,13 +1048,18 @@
             // A payment taken in the secondary currency keeps its own amount and
             // shows the converted primary value next to it.
             var paidInSecondary = movement.paymentCurrency === 'secondary' && num(movement.paymentAmount) > 0;
+            var saleInSecondary = !isPayment && !isCancel && movement.saleCurrency === 'secondary' && num(movement.saleTotalOriginal) > 0;
             var amountCell = isPayment
                 ? (paidInSecondary
                     ? '<span class="xm-amount-converted" dir="rtl">' +
                         escapeHtml(numberText(num(movement.paymentAmount)) + ' ' + (movement.paymentCurrencyName || '')) +
                         ' <span class="xm-amount-converted-base">(' + escapeHtml(numberText(num(movement.paidDelta)) + ' $') + ')</span></span>'
                     : amountHtml(num(movement.paidDelta)))
-                : amountHtml(Math.abs(isPayment ? num(movement.paidDelta) : num(movement.totalDelta)));
+                : (saleInSecondary
+                    ? '<span class="xm-amount-converted" dir="rtl">' +
+                        escapeHtml(numberText(num(movement.saleTotalOriginal)) + ' ' + (movement.paymentCurrencyName || '')) +
+                        ' <span class="xm-amount-converted-base">(' + escapeHtml(numberText(num(movement.totalDelta)) + ' $') + ')</span></span>'
+                    : amountHtml(Math.abs(num(movement.totalDelta))));
             return [
                 '<article class="xm-ledger-row ' + (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : (movement.paymentType === 'debt' ? 'is-debt' : 'is-cash')) + '">',
                 '  <span class="xm-ledger-icon"><i class="fas ' + icon + '" aria-hidden="true"></i></span>',
@@ -1096,9 +1138,16 @@
     }
 
     function paymentFormCurrency() {
-        var select = el('xmPaymentCurrency');
         var settings = displayCurrency();
-        return select && select.value === 'secondary' && settings.enabled ? 'secondary' : 'primary';
+        return state.paymentCurrency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
+    }
+
+    // Amounts shown inside the payment form are whole numbers in the secondary
+    // currency and two decimals in the primary one, so the user never sees a
+    // conversion artefact such as 4999.9999999.
+    function paymentInputAmount(balance, currency, rate) {
+        var value = currency === 'secondary' && rate > 0 ? balance * rate : balance;
+        return currency === 'secondary' ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
     }
 
     function paymentAmountInPrimary() {
@@ -1124,24 +1173,12 @@
     function renderPaymentForm() {
         var methodSelect = el('xmPaymentMethod');
         if (methodSelect) renderMethodOptions(methodSelect);
-        var wrap = el('xmPaymentCurrencyWrap');
-        var currencySelect = el('xmPaymentCurrency');
+        var toggle = el('xmPaymentCurrencyToggle');
+        var label = el('xmPaymentCurrencyLabel');
         var settings = displayCurrency();
-        if (wrap && currencySelect) {
-            if (settings.enabled) {
-                var previous = currencySelect.value;
-                wrap.hidden = false;
-                currencySelect.innerHTML = '<option value="primary">$ (الأساسية)</option>' +
-                    '<option value="secondary">' + escapeHtml(settings.name) + ' (الثانوية)</option>';
-                currencySelect.value = previous === 'secondary' ? 'secondary' : 'primary';
-            } else {
-                wrap.hidden = true;
-                currencySelect.innerHTML = '<option value="primary">$</option>';
-                currencySelect.value = 'primary';
-            }
-        }
-        var unit = el('xmPaymentAmountUnit');
-        if (unit) unit.textContent = paymentFormCurrency() === 'secondary' ? settings.name : '$';
+        var current = paymentFormCurrency();
+        if (toggle) toggle.hidden = !settings.enabled;
+        if (label) label.textContent = current === 'secondary' ? settings.name : '$';
         var customerId = el('xmPaymentForm') ? el('xmPaymentForm').dataset.customerId : '';
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
         if (customer) renderQuickAmounts(normalizeSummary(customer.summary).balance);
@@ -1157,9 +1194,11 @@
         el('xmPaymentError').textContent = '';
         el('xmPaymentCustomer').textContent = customer.name + (summary.balance > 0 ? ' · الدين الحالي ' + money(summary.balance) : ' · لا دين');
         el('xmPaymentDate').value = new Date().toISOString().slice(0, 10);
-        if (el('xmPaymentCurrency')) el('xmPaymentCurrency').value = 'primary';
+        var settings = displayCurrency();
+        state.paymentCurrency = settings.enabled ? 'secondary' : 'primary';
         renderPaymentForm();
-        el('xmPaymentAmount').value = summary.balance > 0 ? String(round2(summary.balance)) : '';
+        el('xmPaymentAmount').value = summary.balance > 0
+            ? paymentInputAmount(summary.balance, state.paymentCurrency, settings.rate) : '';
         openModal('xmPaymentModal');
         window.setTimeout(function () { el('xmPaymentAmount').focus(); }, 60);
     }
@@ -1406,7 +1445,12 @@
             state.selection[prefix] = {
                 dirty: false,
                 customerId: movement ? movement.customerId : '',
-                type: movement ? (movement.paymentType || 'cash') : 'cash'
+                type: movement ? (movement.paymentType || 'cash') : 'cash',
+                paidAmount: movement && movement.paymentType === 'partial'
+                    ? String(num(movement.paymentCurrency === 'secondary' ? movement.paymentAmount : movement.paidDelta))
+                    : '',
+                methodId: movement ? (movement.methodId || '') : '',
+                currency: movement && movement.paymentCurrency === 'secondary' ? 'secondary' : 'primary'
             };
             var block = el(prefix + 'CustomerBlock');
             if (block) {
@@ -1543,16 +1587,18 @@
             if (pay) openPayment(pay.getAttribute('data-xm-pay'));
         });
 
-        if (el('xmPaymentCurrency')) {
-            el('xmPaymentCurrency').addEventListener('change', function () {
+        if (el('xmPaymentCurrencyToggle')) {
+            el('xmPaymentCurrencyToggle').addEventListener('click', function () {
+                var settings = displayCurrency();
+                if (!settings.enabled) return;
+                state.paymentCurrency = paymentFormCurrency() === 'secondary' ? 'primary' : 'secondary';
                 var customerId = el('xmPaymentForm').dataset.customerId;
                 var customer = state.customers.find(function (entry) { return entry.id === customerId; });
                 renderPaymentForm();
                 if (customer) {
                     var balance = normalizeSummary(customer.summary).balance;
-                    var settings = displayCurrency();
-                    var factor = paymentFormCurrency() === 'secondary' && settings.enabled ? settings.rate : 1;
-                    el('xmPaymentAmount').value = balance > 0 ? String(round2(balance * factor)) : '';
+                    el('xmPaymentAmount').value = balance > 0
+                        ? paymentInputAmount(balance, paymentFormCurrency(), settings.rate) : '';
                 }
             });
         }
