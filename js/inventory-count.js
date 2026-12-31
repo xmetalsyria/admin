@@ -1509,6 +1509,9 @@
             entries = products.map(function (product, index) {
                 return Object.assign({}, product, {
                     id: product.id,
+                    // The stock check reads the product by productId; without it a
+                    // freshly started session marked every product as deleted.
+                    productId: product.id,
                     expectedQuantity: undefined,
                     expectedStockRevision: null,
                     expectedUpdatedAt: null,
