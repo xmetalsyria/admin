@@ -1532,8 +1532,10 @@
 
     // ------------------------------------------------------- statement image
 
-    var COUNTERS = 'customerCounters';
-    var STATEMENT_COUNTER = 'statements';
+    // Statement numbers live beside the invoice counter, in the sales
+    // collection's bookkeeping docs, so they share the same permission model.
+    var COUNTERS = 'sales';
+    var STATEMENT_COUNTER = '_meta_statement_counter';
 
     // Statement numbers come from their own counter: sequential, never reused,
     // and independent from invoice numbers.
