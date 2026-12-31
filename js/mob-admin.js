@@ -10698,6 +10698,17 @@
         return details || '<p>لا توجد تفاصيل إضافية لهذه العملية.</p>';
     }
 
+    // One short line per operation: the money amount and the name, nothing else.
+    function operationLogEssence(details) {
+        var text = String(details || '').replace(/Invoice-/gi, '').replace(/\s+/g, ' ').trim();
+        if (!text) return 'تغيير بيانات';
+        var head = text.split(' · ')[0];
+        // the title already says what happened, so a repeated verb is dropped here
+        head = head.replace(/^(سحب|تحويل|إضافة|إنشاء|تعديل|حذف|إلغاء|تسجيل|بيع)\s+/, '');
+        if (head.length > 62) head = head.slice(0, 60).replace(/[\s،,]+$/, '') + '…';
+        return head;
+    }
+
     function renderOperationLogRecord(doc, sequenceNumber) {
         var record = doc.data() || {};
         operationsLogSummaries[doc.id] = record;
@@ -10726,8 +10737,15 @@
         var detailMarkup = isPurchaseInvoice
             ? ''
             : '<button class="operations-log-detail-button" type="button" data-operation-detail-id="' + esc(doc.id) + '" aria-expanded="false">عرض التفاصيل</button><div class="operations-log-detail-content" hidden></div>';
-        return '<article class="operations-log-record"><header><strong class="operations-log-heading"><span class="records-sequence" aria-label="العملية رقم ' + sequenceNumber + '">' + sequenceNumber + '</span><span>' + esc(title) + '</span></strong><time>' + esc(date(record.timestamp)) + '</time></header>' +
-            '<p>' + esc(String(details).replace(/Invoice-/gi, '')) + '</p><small>بواسطة: ' + esc(actorName) + '</small><small class="operations-log-event-number">رقم العملية: ' + esc(operationNumber) + '</small>' + transactionMarkup + detailMarkup + '</article>';
+        // The card face keeps only what the eye needs: what happened, the one
+        // number that matters, and when. Everything else waits behind التفاصيل.
+        var essence = operationLogEssence(details);
+        return '<article class="operations-log-record" data-action="' + esc(record.actionType || '') + '">' +
+            '<header><strong class="operations-log-heading"><span class="records-sequence" aria-label="العملية رقم ' + sequenceNumber + '">' + sequenceNumber + '</span><span class="operations-log-title">' + esc(title) + '</span></strong></header>' +
+            '<p class="operations-log-essence">' + esc(essence) + '</p>' +
+            '<div class="operations-log-foot"><time>' + esc(date(record.timestamp)) + '</time>' + detailMarkup + '</div>' +
+            '<div class="operations-log-meta" hidden><small>بواسطة: ' + esc(actorName) + '</small><small class="operations-log-event-number">رقم العملية: ' + esc(operationNumber) + '</small>' + transactionMarkup + '</div>' +
+            '<div class="operations-log-detail-content" hidden></div></article>';
     }
 
     function renderPurchaseInvoiceRecord(doc, sequenceNumber) {
@@ -10871,6 +10889,7 @@
                 '<p class="operations-log-detail-error">لا تتوفر تفاصيل إضافية لهذه الفاتورة.</p>';
             detailsElement.dataset.loaded = 'true';
             detailsElement.hidden = false;
+            if (metaElement) metaElement.hidden = false;
             button.textContent = 'إخفاء تفاصيل الفاتورة';
             button.setAttribute('aria-expanded', 'true');
         } catch (error) {
@@ -10888,9 +10907,11 @@
     async function toggleOperationLogDetails(button) {
         var recordElement = button.closest('.operations-log-record');
         var detailsElement = recordElement && recordElement.querySelector('.operations-log-detail-content');
+        var metaElement = recordElement && recordElement.querySelector('.operations-log-meta');
         if (!detailsElement || detailsElement.dataset.loading === 'true') return;
         if (detailsElement.dataset.loaded === 'true') {
             detailsElement.hidden = !detailsElement.hidden;
+            if (metaElement) metaElement.hidden = detailsElement.hidden;
             button.textContent = detailsElement.hidden ? 'عرض التفاصيل' : 'إخفاء التفاصيل';
             button.setAttribute('aria-expanded', String(!detailsElement.hidden));
             return;

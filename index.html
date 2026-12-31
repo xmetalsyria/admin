@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=payments-33">
+    <link rel="stylesheet" href="css/mob-admin.css?v=opslog-redesign-1">
     <link rel="stylesheet" href="css/balance-verification.css?v=guest-history-1">
     <link rel="stylesheet" href="css/customers.css?v=treasury-2">
 </head>
@@ -666,13 +666,14 @@
                 <button id="loadMorePurchaseInvoices" class="load-more" type="button" hidden>عرض المزيد</button>
             </section>
             <section class="records-panel" id="operationsLogPanel" role="tabpanel" aria-labelledby="operationsLogTab" hidden>
-                <div class="operations-log-toolbar">
-                    <p id="operationsLogStatus">يعرض كامل العمليات التي تمت من خلال المستخدم</p>
-                    <button id="clearOperationsLog" type="button">مسح السجل</button>
-                </div>
+                <p class="operations-log-status" id="operationsLogStatus">يعرض كامل العمليات التي تمت من خلال المستخدم</p>
                 <p class="records-feedback" id="operationsLogFeedback" role="status" aria-live="polite"></p>
                 <div id="operationsLogList" class="operations-log-list"></div>
                 <button id="loadMoreOperations" class="load-more" type="button" hidden>عرض المزيد</button>
+                <div class="operations-log-footer">
+                    <button id="clearOperationsLog" class="operations-log-clear" type="button">
+                        <i class="fas fa-eraser" aria-hidden="true"></i> مسح السجل</button>
+                </div>
             </section>
         </section>
     </div>
@@ -1138,7 +1139,7 @@
     <script src="js/statement-renderer.js?v=payments-29"></script>
     <script src="js/purchase-order-helpers.js?v=purchase-order-currency-precision-3"></script>
     <script src="js/purchase-order-renderer.js?v=purchase-order-ux-5"></script>
-    <script src="js/mob-admin.js?v=display-rule-1"></script>
+    <script src="js/mob-admin.js?v=opslog-redesign-2"></script>
     <script src="js/customers.js?v=methods-2"></script>
     <script src="js/treasury.js?v=treasury-6"></script>
     <script src="js/balance-verification.js?v=guest-history-1"></script>
