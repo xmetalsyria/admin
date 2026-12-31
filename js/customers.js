@@ -1428,11 +1428,18 @@
             : ' · لا دين');
         el('xmPaymentDate').value = new Date().toISOString().slice(0, 10);
         var settings = displayCurrency();
-        state.paymentCurrency = settings.enabled ? 'secondary' : 'primary';
+        // Open on the currency that actually carries the debt; fall back to the
+        // secondary currency when it is enabled and both are empty.
+        var owedSecondary = summary.byCurrency.secondary.balance > 0.004;
+        var owedPrimary = summary.byCurrency.primary.balance > 0.004;
+        if (owedSecondary) state.paymentCurrency = 'secondary';
+        else if (owedPrimary) state.paymentCurrency = 'primary';
+        else state.paymentCurrency = settings.enabled ? 'secondary' : 'primary';
         state.settleRemainder = false;
         renderPaymentForm();
-        el('xmPaymentAmount').value = summary.balance > 0
-            ? paymentInputAmount(summary.balance, state.paymentCurrency, settings.rate) : '';
+        var openingBalance = summary.byCurrency[state.paymentCurrency].balance;
+        el('xmPaymentAmount').value = openingBalance > 0
+            ? paymentInputAmount(openingBalance, state.paymentCurrency, settings.rate) : '';
         openModal('xmPaymentModal');
         window.setTimeout(function () { el('xmPaymentAmount').focus(); }, 60);
     }
