@@ -821,6 +821,13 @@
             timestamp: num(invoice.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
         });
+        var invoiceDebt = round2(total - split.paid);
+        if (invoiceDebt > 0.004) {
+            await auditAction('created', 'debt', invoice.saleId,
+                'تسجيل دين على الزبون «' + (customerName(customerId) || '') + '» بمقدار ' + amountIn(saleCurrency, invoiceDebt) +
+                ' ضمن فاتورة مبيعات ' + (invoice.invoiceNumber ? String(invoice.invoiceNumber).padStart(6, '0') : ''),
+                null, { customerId: customerId, saleId: invoice.saleId, currency: saleCurrency, amount: invoiceDebt, paymentType: paymentType });
+        }
     }
 
     async function recordQuickSale(sale, previousSale) {
@@ -876,6 +883,13 @@
             timestamp: num(sale.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
         });
+        var quickDebt = round2(total - split.paid);
+        if (quickDebt > 0.004) {
+            await auditAction('created', 'debt', sale.saleId,
+                'تسجيل دين على الزبون «' + (customerName(customerId) || '') + '» بمقدار ' + amountIn(saleCurrency, quickDebt) +
+                ' ضمن بيع «' + (sale.itemName || 'منتج') + '»',
+                null, { customerId: customerId, saleId: sale.saleId, currency: saleCurrency, amount: quickDebt, paymentType: paymentType });
+        }
     }
 
     async function reverseSaleMovement(saleId, timestamp) {
@@ -933,6 +947,20 @@
     function currencyUnit(currency) {
         var settings = displayCurrency();
         return currency === 'secondary' ? (settings.name || 'ل.س') : '$';
+    }
+
+    // Every consequential action goes to the operations log; a failed log entry
+    // must never undo or block the action itself.
+    async function auditAction(actionType, entity, entityId, details, before, after) {
+        var context = ctx();
+        if (!context || typeof context.recordActivity !== 'function') return false;
+        try {
+            await context.recordActivity(actionType, entity, entityId || null, details, before || null, after || null);
+            return true;
+        } catch (error) {
+            console.error('Operations log entry failed:', error);
+            return false;
+        }
     }
 
     async function recordPayment(customerId, amount, note, timestamp, options) {
@@ -1046,6 +1074,7 @@
             searchKey: (name + ' ' + String(input.phone || '')).toLowerCase(),
             updatedAt: Date.now()
         };
+        var beforeCustomer = state.customers.find(function (entry) { return entry.id === id; }) || null;
         return db.runTransaction(function (transaction) {
             return Promise.all([transaction.get(customerRef), transaction.get(totalsRef)]).then(function (snapshots) {
                 var exists = snapshots[0].exists;
@@ -1059,6 +1088,16 @@
                 transaction.set(totalsRef, Object.assign({}, totals, { updatedAt: Date.now() }));
                 return id;
             });
+        }).then(async function (savedId) {
+            await auditAction(
+                beforeCustomer ? 'updated' : 'created',
+                'customer',
+                savedId,
+                (beforeCustomer ? 'تعديل بيانات الزبون «' : 'إضافة زبون جديد «') + name + '»',
+                beforeCustomer ? { name: beforeCustomer.name, phone: beforeCustomer.phone, address: beforeCustomer.address } : null,
+                { name: name, phone: payload.phone, address: payload.address }
+            );
+            return savedId;
         });
     }
 
@@ -1082,6 +1121,9 @@
                 movements.docs.forEach(function (doc) { transaction.delete(doc.ref); });
                 transaction.set(totalsRef, Object.assign({}, totals, { updatedAt: Date.now() }));
             });
+        }).then(async function () {
+            await auditAction('deleted', 'customer', id, 'حذف الزبون «' + customer.name + '» وسجل حركاته',
+                { name: customer.name, phone: customer.phone, movements: movements.docs.length }, null);
         });
     }
 

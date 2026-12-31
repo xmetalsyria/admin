@@ -10694,7 +10694,7 @@
         var record = doc.data() || {};
         operationsLogSummaries[doc.id] = record;
         var actionLabels = { created: 'إنشاء', updated: 'تعديل', cancelled: 'إلغاء', deleted: 'حذف' };
-        var entityLabels = { sale: 'بيع فردي', invoice: 'فاتورة', item: 'منتج', productInvoice: 'فاتورة مشتريات', purchaseInvoice: 'فاتورة مشتريات', category: 'فئة', settings: 'إعدادات', account: 'الحساب', accountSecurity: 'أمان الحساب', balanceVerification: 'تحقق رصيد', dailyProfitSummary: 'ملخص الأرباح' };
+        var entityLabels = { sale: 'بيع فردي', invoice: 'فاتورة', item: 'منتج', productInvoice: 'فاتورة مشتريات', purchaseInvoice: 'فاتورة مشتريات', category: 'فئة', settings: 'إعدادات', account: 'الحساب', accountSecurity: 'أمان الحساب', balanceVerification: 'تحقق رصيد', dailyProfitSummary: 'ملخص الأرباح', customer: 'زبون', customerPayment: 'سداد زبون', debt: 'دين', withdrawal: 'سحب من حساب', transfer: 'تحويل بين الحسابات', purchaseOrder: 'طلب شراء' };
         var actorName = record.actor && record.actor.displayName && !/@/.test(record.actor.displayName)
             ? record.actor.displayName
             : 'المستخدم الحالي';
@@ -12075,6 +12075,7 @@
             );
             if (!isCurrentAuthUser(uid) || activeAuthUid !== uid || purchaseOrderId !== requestId) return;
             purchaseOrderSerialNumber = savedOrder.serialNumber;
+            var orderWasNew = purchaseOrderIsNew;
             purchaseOrderIsNew = false;
             purchaseOrderLines = lines;
             purchaseOrderSupplierName = orderData.supplierName;
@@ -12086,6 +12087,15 @@
             renderPurchaseOrderLines();
             loadPurchaseOrderHistory(true);
             notify('تم حفظ طلبية الشراء.');
+            await recordDataChange(
+                orderWasNew ? 'created' : 'updated',
+                'purchaseOrder',
+                requestId,
+                (orderWasNew ? 'إنشاء طلب شراء ' : 'تعديل طلب شراء ') + (orderData.orderNumber || '') +
+                    ' — ' + lines.length + ' صنف' + (orderData.supplierName ? ' — المورد: ' + orderData.supplierName : ''),
+                null,
+                { supplierName: orderData.supplierName || '', lines: lines.length, note: orderData.note || '' }
+            );
         } catch (error) {
             console.error('Unable to save purchase order:', error);
             purchaseOrderSetFeedback(error && error.message ? error.message : 'تعذر حفظ طلبية الشراء.', 'error');
@@ -12119,6 +12129,9 @@
             purchaseOrderHistory = purchaseOrderHistory.filter(function (entry) { return entry.id !== orderId; });
             renderPurchaseOrderHistory();
             notify('تم حذف الطلبية.');
+            await recordDataChange('deleted', 'purchaseOrder', orderId,
+                'حذف طلب شراء ' + (order.orderNumber || '') + ' نهائيًا',
+                { supplierName: order.supplierName || '', lines: (order.lines || []).length }, null);
             if (purchaseOrderId === orderId) {
                 purchaseOrderDirty = false;
                 await startNewPurchaseOrder();
