@@ -4,8 +4,34 @@
     var db = window.xmetalDatabase;
     var auth = window.firebaseAuth;
     var collection = 'balanceVerifications';
-    function userCollection() {
+
+    // Guest/local mode has no signed-in account: the device user owns the data,
+    // so the reconciliation log works against the local device uid.
+    function localDeviceUid() {
+        try {
+            var context = window.xmetalContext;
+            if (context && typeof context.uid === 'function') {
+                var uid = String(context.uid() || '');
+                if (uid) return uid;
+            }
+        } catch (error) { /* fall through */ }
+        return '';
+    }
+
+    function activeUser() {
         var user = auth && auth.currentUser;
+        if (user && user.uid) return user;
+        var uid = localDeviceUid();
+        if (!uid) return null;
+        return { uid: uid, isAnonymous: true, displayName: 'مستخدم الجهاز' };
+    }
+
+    function stillSameUser(uid) {
+        var user = activeUser();
+        return Boolean(user && user.uid === uid);
+    }
+    function userCollection() {
+        var user = activeUser();
         if (!db || !user || !user.uid) throw new Error('يلزم تسجيل الدخول للوصول إلى سجل التحقق.');
         return db.collection('users').doc(user.uid).collection(collection);
     }
@@ -292,7 +318,7 @@
     }
 
     function displayCreatorName(value, uid) {
-        var currentUser = auth && auth.currentUser ? auth.currentUser : null;
+        var currentUser = activeUser();
         if (currentUser && uid && currentUser.uid === uid) return currentUserDisplayName(currentUser);
         var name = String(value || '').trim();
         if (!name) return 'مستخدم غير محدد';
@@ -333,7 +359,7 @@
     }
 
     async function loadHistory(reset) {
-        var currentUser = auth && auth.currentUser;
+        var currentUser = activeUser();
         if (!currentUser || !currentUser.uid) {
             showHistoryMessage('سجّل الدخول لعرض سجل التحقق.');
             return;
@@ -363,7 +389,7 @@
             var query = userCollection().orderBy('createdAt', 'desc').limit(requestedCount + 1);
             if (lastDocument) query = query.startAfter(lastDocument);
             var snapshot = await query.get();
-            if (requestGeneration !== historyGeneration || !auth.currentUser || auth.currentUser.uid !== requestUid) return;
+            if (requestGeneration !== historyGeneration || !stillSameUser(requestUid)) return;
             if (reset) historyList.replaceChildren();
             var visibleDocs = snapshot.docs.slice(0, requestedCount);
             visibleDocs.forEach(function (doc) {
@@ -375,7 +401,7 @@
             moreButton.hidden = !hasMore;
             if (!historyList.children.length) showHistoryMessage('لا توجد عمليات تحقق محفوظة.');
         } catch (error) {
-            if (requestGeneration !== historyGeneration || !auth.currentUser || auth.currentUser.uid !== requestUid) return;
+            if (requestGeneration !== historyGeneration || !stillSameUser(requestUid)) return;
             console.error('Unable to load balance verification summaries:', error);
             if (reset || !historyList.children.length) {
                 showHistoryMessage('تعذر تحميل سجل التحقق. تحقق من الاتصال والصلاحيات ثم أعد فتح الحاسبة.');
@@ -584,7 +610,7 @@
     }
 
     async function showDetails(id, button) {
-        var requestUser = auth && auth.currentUser;
+        var requestUser = activeUser();
         if (!requestUser || !requestUser.uid) return;
         var requestUid = requestUser.uid;
         var requestGeneration = historyGeneration;
@@ -604,13 +630,13 @@
             var summary = doc.data();
             var detailDoc = await doc.ref.collection('details').doc('entry').get();
             if (!detailDoc.exists) throw new Error('Balance verification details were not found.');
-            if (activeRecordId !== id || requestGeneration !== historyGeneration || !auth.currentUser || auth.currentUser.uid !== requestUid) return;
+            if (activeRecordId !== id || requestGeneration !== historyGeneration || !stillSameUser(requestUid)) return;
             var detail = detailDoc.data();
             activeRecordSummary = summary;
             activeRecordDetail = detail;
             renderRecordDetails(summary, detail);
         } catch (error) {
-            if (requestGeneration !== historyGeneration || !auth.currentUser || auth.currentUser.uid !== requestUid) return;
+            if (requestGeneration !== historyGeneration || !stillSameUser(requestUid)) return;
             console.error('Unable to load balance verification details:', error);
             var errorMessage = document.createElement('p');
             errorMessage.className = 'balance-verification-history-empty';
@@ -663,11 +689,11 @@
         event.preventDefault();
         if (saving) return;
         calculate();
-        if (!currentResult || !auth || !auth.currentUser || !db || !window.xmetalDatabaseFieldValue) {
+        if (!currentResult || !activeUser() || !db || !window.xmetalDatabaseFieldValue) {
             feedback.textContent = currentResult ? 'يلزم تسجيل الدخول والاتصال بقاعدة البيانات لحفظ التحقق.' : 'أكمل القيم الست وتأكد من صحتها قبل الحفظ.';
             return;
         }
-        var user = auth.currentUser;
+        var user = activeUser();
         saving = true;
         saveButton.disabled = true;
         fields.forEach(function (input) { input.disabled = true; });
@@ -745,7 +771,7 @@
     document.getElementById('backToBalanceVerificationHistory').addEventListener('click', detailBack);
     if (auth && auth.onAuthStateChanged) {
         auth.onAuthStateChanged(function (user) {
-            var nextUid = user && user.uid || '';
+            var nextUid = (user && user.uid) || localDeviceUid();
             if (historyUserUid === nextUid) return;
             historyUserUid = nextUid;
             historyGeneration += 1;
