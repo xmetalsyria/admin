@@ -26,7 +26,8 @@
         'balanceVerifications',
         'inventoryCountSessions',
         'customers',
-        'customerMovements'
+        'customerMovements',
+        'paymentMethods'
     ];
     var SUB_COLLECTIONS = {
         balanceVerifications: ['details'],

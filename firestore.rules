@@ -112,6 +112,10 @@ service cloud.firestore {
       allow read, write: if isOwner(userId) && isRegisteredUser();
     }
 
+    match /users/{userId}/paymentMethods/{methodId} {
+      allow read, write: if isOwner(userId) && isRegisteredUser();
+    }
+
     match /users/{userId}/inventoryCountSessions/{sessionId}/entries/{entryId} {
       allow read, write: if isOwner(userId) && isRegisteredUser();
     }

@@ -3568,3 +3568,10 @@ body input[type="number"]::-webkit-outer-spin-button {
     font-weight: 800;
 }
 .merge-data-note { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.7; }
+
+/* Payment type badge inside the sales records */
+.sale-pay-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: .66rem; font-weight: 800; }
+.sale-pay-badge.is-cash { background: var(--green-bg); color: var(--green); }
+.sale-pay-badge.is-debt { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: var(--danger); }
+.sale-pay-badge.is-partial { background: color-mix(in srgb, var(--warning) 18%, var(--surface)); color: var(--warning); }
+.sale-pay-badge.is-none { background: color-mix(in srgb, var(--line) 45%, var(--surface)); color: var(--muted); }

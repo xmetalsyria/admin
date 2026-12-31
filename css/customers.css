@@ -18,7 +18,9 @@
 .xm-modal--tall {
     display: flex;
     flex-direction: column;
-    height: min(92dvh, 720px);
+    width: min(100%, 620px);
+    height: min(92dvh, 820px);
+    padding-top: 30px;
     overflow: hidden;
 }
 /* Inside a flex window the app's floating close button would become a flex item,
@@ -292,6 +294,13 @@
 /* forms */
 .xm-form { display: grid; gap: 7px; }
 .xm-form label { margin: 6px 0 0; font-size: .78rem; font-weight: 800; color: var(--text); }
+.xm-form select {
+    width: 100%; min-height: 44px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .85rem;
+}
+.xm-form select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
 .xm-form input, .xm-form textarea {
     width: 100%; min-height: 44px; padding: 10px 12px;
     border: 1px solid var(--line); border-radius: 12px;
@@ -317,6 +326,44 @@
     padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--blue) 26%, var(--line)); border-radius: 999px;
     background: var(--blue-bg); color: var(--blue); font: inherit; font-size: .72rem; font-weight: 800;
 }
+
+/* payment methods */
+.xm-methods-hint { margin: 0 0 12px; color: var(--muted); font-size: .74rem; line-height: 1.7; }
+.xm-method-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 6px; }
+.xm-method-form input {
+    width: 100%; min-height: 42px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .84rem;
+}
+.xm-method-list { display: grid; gap: 8px; margin-top: 10px; }
+.xm-method-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+}
+.xm-method-name { display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 800; }
+.xm-method-delete {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--danger) 34%, var(--line));
+    border-radius: 10px; background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+    color: var(--danger); font: inherit; font-size: .72rem; font-weight: 800;
+}
+.xm-ledger-method { display: inline-flex; align-items: center; gap: 4px; }
+.xm-amount-converted { font-size: .78rem; font-weight: 900; }
+.xm-amount-converted-base { color: var(--muted); font-weight: 700; }
+
+/* partial payment inside the sale screens */
+.xm-partial { display: grid; gap: 8px; margin-top: 4px; padding: 10px; border: 1px dashed color-mix(in srgb, var(--blue) 30%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--blue) 6%, var(--surface)); }
+.xm-partial-row { display: grid; gap: 4px; }
+.xm-partial-row label { font-size: .72rem; font-weight: 800; color: var(--muted); }
+.xm-partial-row input, .xm-partial-row select {
+    width: 100%; min-height: 40px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 11px;
+    background: color-mix(in srgb, var(--surface) 90%, var(--bg)); color: var(--text);
+    font: inherit; font-size: .82rem;
+}
+.xm-partial-row input:focus, .xm-partial-row select:focus { outline: none; border-color: var(--blue); }
 
 /* sale integration */
 .xm-sale-block {

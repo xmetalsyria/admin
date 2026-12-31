@@ -8717,7 +8717,7 @@
             }
         }
         if (window.XMetalCustomers && !window.XMetalCustomers.saleSelectionValid('invoice')) {
-            setInvoiceError('اختر الزبون قبل حفظ فاتورة بالدين.');
+            setInvoiceError((window.XMetalCustomers.saleSelectionError && window.XMetalCustomers.saleSelectionError('invoice')) || 'اختر الزبون قبل حفظ فاتورة بالدين.');
             return;
         }
         var previousInvoice = editingInvoice;
@@ -9549,6 +9549,14 @@
         return helpers.profitForSale(sale);
     }
 
+    function salePaymentBadge(sale) {
+        var type = sale && sale.paymentType;
+        if (!type || !sale.customerId) return '<span class="sale-pay-badge is-none">بدون زبون</span>';
+        if (type === 'debt') return '<span class="sale-pay-badge is-debt">آجل</span>';
+        if (type === 'partial') return '<span class="sale-pay-badge is-partial">جزئي</span>';
+        return '<span class="sale-pay-badge is-cash">كاش</span>';
+    }
+
     function renderInvoiceHistoryRecord(sale, dayNumber) {
         var lines = Array.isArray(sale.invoiceItems) ? sale.invoiceItems : [];
         var gross = number(sale.grossAmount);
@@ -9567,7 +9575,7 @@
         var productCount = number(sale.productCount);
         if (productCount === null) productCount = lines.length;
         return '<article class="sale-record invoice-sale-record"><div class="sale-record-heading"><span class="sale-number" aria-label="ترتيب العملية في اليوم">' + dayNumber + '</span><h3>' + esc(invoiceName) + '</h3></div>' +
-            '<div class="sale-meta"><span>' + esc(date(sale.timestamp)) + '</span><span>رقم الفاتورة: ' + esc(stableSaleNumber(sale)) + '</span><span>الزبون: ' + esc(sale.customerName || '—') + '</span></div>' +
+            '<div class="sale-meta"><span>' + esc(date(sale.timestamp)) + '</span><span>رقم الفاتورة: ' + esc(stableSaleNumber(sale)) + '</span><span>الزبون: ' + esc(sale.customerName || '—') + ' ' + salePaymentBadge(sale) + '</span></div>' +
             historicalCurrencyNote(sale) +
             (sale.customerPhone || sale.customerAddress ? '<div class="sale-meta">' + (sale.customerPhone ? '<span>الهاتف: ' + esc(sale.customerPhone) + '</span>' : '') + (sale.customerAddress ? '<span>العنوان: ' + esc(sale.customerAddress) + '</span>' : '') + '</div>' : '') +
             '<div class="invoice-history-summary"><span>عدد الأصناف: <strong>' + money(productCount) + '</strong></span><span>كمية القطع: <strong>' + money(totalQuantity) + '</strong></span></div>' +
@@ -9586,7 +9594,8 @@
         var saleModeClass = sale.saleMode === 'base' ? ' sale-mode-base' : (sale.saleMode === 'second' ? ' sale-mode-second-price' : '');
         var salePriceLabel = sale.saleMode === 'second' && sale.salePriceNameAtSale ? '<span>نوع السعر: ' + esc(sale.salePriceNameAtSale) + '</span>' : '';
         return '<article class="sale-record' + saleModeClass + '"><div class="sale-record-heading"><span class="sale-number" aria-label="ترتيب العملية في اليوم">' + dayNumber + '</span><h3>' + esc(sale.itemName || 'منتج') + '</h3></div>' +
-            '<div class="sale-meta"><span>' + esc(date(sale.timestamp)) + '</span>' + (sale.saleNumber ? '<span>رقم البيع: ' + esc(String(sale.saleNumber).replace(/^Sale-/i, '')) + '</span>' : '') + salePriceLabel + '</div>' +
+            '<div class="sale-meta"><span>' + esc(date(sale.timestamp)) + '</span>' + (sale.saleNumber ? '<span>رقم البيع: ' + esc(String(sale.saleNumber).replace(/^Sale-/i, '')) + '</span>' : '') + salePriceLabel +
+            (sale.customerName ? '<span>الزبون: ' + esc(sale.customerName) + '</span>' : '') + salePaymentBadge(sale) + '</div>' +
             (saleNote ? '<p class="sale-record-note">ملاحظة: ' + esc(saleNote) + '</p>' : '') +
             historicalCurrencyNote(sale) +
             '<p class="sale-total"><span class="sale-total-row sale-total-unit"><span>سعر البيع للقطعة</span><bdi class="sale-unit-value" dir="auto">' + esc(formatSalePrice(sale.unitPrice, sale)) + '</bdi></span>' +
@@ -9876,7 +9885,7 @@
         }
         var saleForm = $('saleForm');
         if (window.XMetalCustomers && !window.XMetalCustomers.saleSelectionValid('sale')) {
-            showError('saleError', 'اختر الزبون قبل حفظ بيع بالدين.');
+            showError('saleError', (window.XMetalCustomers.saleSelectionError && window.XMetalCustomers.saleSelectionError('sale')) || 'اختر الزبون قبل حفظ بيع بالدين.');
             return;
         }
         if (saleForm.dataset.belowCostWarningPending === 'true') return;

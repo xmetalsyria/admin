@@ -15,6 +15,9 @@
     var CUSTOMERS = 'customers';
     var MOVEMENTS = 'customerMovements';
     var TOTALS_DOC = 'customerTotals';
+    var METHODS = 'paymentMethods';
+    var DEFAULT_METHOD_ID = 'cash';
+    var DEFAULT_METHOD_NAME = 'نقدي';
     var LEDGER_LIMIT = 300;
 
     var state = {
@@ -25,10 +28,11 @@
         openCustomerId: '',
         ledger: [],
         ledgerLoading: false,
+        paymentMethods: [],
         unsubscribers: [],
         selection: {
-            invoice: { dirty: false, customerId: '', type: 'cash' },
-            sale: { dirty: false, customerId: '', type: 'cash' }
+            invoice: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' },
+            sale: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' }
         },
         pendingDeleteId: ''
     };
@@ -214,6 +218,93 @@
         return match ? match.name : '';
     }
 
+    // ------------------------------------------------------- payment methods
+
+    var seedingDefaultMethod = false;
+
+    function paymentMethodName(id) {
+        var match = state.paymentMethods.find(function (entry) { return entry.id === id; });
+        if (match) return match.name;
+        return id ? '' : DEFAULT_METHOD_NAME;
+    }
+
+    function defaultPaymentMethodId() {
+        var fallback = state.paymentMethods.find(function (entry) { return entry.isDefault; }) ||
+            state.paymentMethods[0];
+        return fallback ? fallback.id : DEFAULT_METHOD_ID;
+    }
+
+    async function seedDefaultMethod() {
+        if (seedingDefaultMethod) return;
+        seedingDefaultMethod = true;
+        try {
+            await collection(METHODS).doc(DEFAULT_METHOD_ID).set({
+                name: DEFAULT_METHOD_NAME,
+                isDefault: true,
+                createdAt: Date.now()
+            }, { merge: true });
+        } catch (error) {
+            console.error('Unable to create the default payment method:', error);
+        } finally {
+            seedingDefaultMethod = false;
+        }
+    }
+
+    async function addPaymentMethod(name) {
+        var value = String(name || '').trim();
+        if (!value) throw new Error('أدخل اسم طريقة الدفع.');
+        var duplicate = state.paymentMethods.some(function (entry) {
+            return String(entry.name || '').trim() === value;
+        });
+        if (duplicate) throw new Error('هذه الطريقة موجودة مسبقًا.');
+        await collection(METHODS).doc(newId('pm_')).set({
+            name: value,
+            isDefault: false,
+            createdAt: Date.now()
+        });
+        return value;
+    }
+
+    async function deletePaymentMethod(id) {
+        var method = state.paymentMethods.find(function (entry) { return entry.id === id; });
+        if (!method) return;
+        if (method.isDefault) throw new Error('طريقة «' + method.name + '» افتراضية ولا يمكن حذفها.');
+        var usedMovement = await collection(MOVEMENTS).where('methodId', '==', id).limit(1).get();
+        if (!usedMovement.empty) throw new Error('هذه الطريقة مستخدمة في عمليات سابقة، لا يمكن حذفها.');
+        var usedSale = await collection('sales').where('paymentMethodId', '==', id).limit(1).get();
+        if (!usedSale.empty) throw new Error('هذه الطريقة مستخدمة في عمليات سابقة، لا يمكن حذفها.');
+        await collection(METHODS).doc(id).delete();
+    }
+
+    function renderPaymentMethods() {
+        var list = el('xmMethodList');
+        if (!list) return;
+        if (!state.paymentMethods.length) {
+            list.innerHTML = '<div class="xm-empty is-compact"><i class="fas fa-wallet" aria-hidden="true"></i>' +
+                '<span>لا طرق دفع بعد.</span></div>';
+            return;
+        }
+        list.innerHTML = state.paymentMethods.map(function (method) {
+            return '<div class="xm-method-row">' +
+                '<span class="xm-method-name">' + escapeHtml(method.name) +
+                (method.isDefault ? '<span class="xm-badge is-clear">افتراضية</span>' : '') + '</span>' +
+                (method.isDefault ? '' :
+                    '<button type="button" class="xm-method-delete" data-xm-method-delete="' + escapeHtml(method.id) + '">' +
+                    '<i class="fas fa-trash" aria-hidden="true"></i> حذف</button>') +
+                '</div>';
+        }).join('');
+    }
+
+    function renderMethodOptions(select, selectedId) {
+        if (!select) return;
+        var current = selectedId !== undefined ? selectedId : select.value;
+        select.innerHTML = state.paymentMethods.map(function (method) {
+            return '<option value="' + escapeHtml(method.id) + '">' + escapeHtml(method.name) + '</option>';
+        }).join('');
+        if (current && state.paymentMethods.some(function (m) { return m.id === current; })) select.value = current;
+        else select.value = defaultPaymentMethodId();
+    }
+
     // ------------------------------------------------------------ write model
 
     // Applies one movement to a customer summary and to the global totals.
@@ -291,7 +382,9 @@
                         customerName: customerName(movement.customerId) || customer.name || '',
                         paymentType: movement.paymentType || 'debt',
                         paidAmount: round2(movement.paidDelta),
-                        dueAmount: round2(movement.balanceDelta)
+                        dueAmount: round2(movement.balanceDelta),
+                        paymentMethodId: movement.methodId || '',
+                        paymentMethodName: movement.methodName || ''
                     }, { merge: true });
                 }
                 return { summary: summary, totals: totals };
@@ -341,6 +434,32 @@
         });
     }
 
+    // A sale can be paid in full, left on credit, or paid in part. The debt always
+    // stays in the primary currency; a part payment in the secondary currency is
+    // converted with the rate that is in force at the moment of the sale.
+    function paymentSplit(prefix, paymentType, total) {
+        var settings = displayCurrency();
+        var selection = state.selection[prefix] || {};
+        var currency = selection.currency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
+        var entered = round2(num(selection.paidAmount));
+        var paid = paymentType === 'debt' ? 0 : total;
+        if (paymentType === 'partial') {
+            paid = currency === 'secondary' && settings.rate > 0 ? round2(entered / settings.rate) : entered;
+            if (!(paid > 0)) paid = 0;
+            if (paid > total) paid = total;
+        }
+        var methodId = paymentType === 'partial' ? (selection.methodId || defaultPaymentMethodId()) : '';
+        return {
+            paid: round2(paid),
+            currency: currency,
+            amount: currency === 'secondary' ? entered : round2(paid),
+            rate: currency === 'secondary' ? settings.rate : null,
+            currencyName: currency === 'secondary' ? settings.name : '',
+            methodId: methodId,
+            methodName: methodId ? paymentMethodName(methodId) : ''
+        };
+    }
+
     async function recordInvoiceSale(invoice, previousInvoice) {
         if (!invoice || !invoice.saleId) return;
         if (invoice.status === 'cancelled') return;
@@ -356,7 +475,7 @@
             return;
         }
         var total = round2(num(invoice.totalAmount));
-        var paid = paymentType === 'debt' ? 0 : total;
+        var split = paymentSplit('invoice', paymentType, total);
         await applyMovement({
             id: movementId,
             customerId: customerId,
@@ -366,9 +485,15 @@
             invoiceNumber: num(invoice.invoiceNumber),
             items: saleItemsFromInvoice(invoice),
             totalDelta: total,
-            paidDelta: paid,
-            balanceDelta: round2(total - paid),
+            paidDelta: split.paid,
+            balanceDelta: round2(total - split.paid),
             paymentType: paymentType,
+            methodId: split.methodId,
+            methodName: split.methodName,
+            paymentCurrency: paymentType === 'partial' ? split.currency : 'primary',
+            paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
+            paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
+            paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
             note: invoice.invoiceNote || '',
             timestamp: num(invoice.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
@@ -390,7 +515,7 @@
             return;
         }
         var total = round2(num(sale.totalAmount));
-        var paid = paymentType === 'debt' ? 0 : total;
+        var split = paymentSplit('sale', paymentType, total);
         await applyMovement({
             id: movementId,
             customerId: customerId,
@@ -405,9 +530,15 @@
                 lineTotal: total
             }],
             totalDelta: total,
-            paidDelta: paid,
-            balanceDelta: round2(total - paid),
+            paidDelta: split.paid,
+            balanceDelta: round2(total - split.paid),
             paymentType: paymentType,
+            methodId: split.methodId,
+            methodName: split.methodName,
+            paymentCurrency: paymentType === 'partial' ? split.currency : 'primary',
+            paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
+            paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
+            paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
             note: sale.note || '',
             timestamp: num(sale.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
@@ -448,14 +579,19 @@
         return reverseSaleMovement(sale && sale.saleId, Date.now());
     }
 
-    async function recordPayment(customerId, amount, note, timestamp) {
-        var value = round2(amount);
+    async function recordPayment(customerId, amount, note, timestamp, options) {
+        var opts = options || {};
+        var settings = displayCurrency();
+        var currency = opts.currency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
+        var entered = round2(amount);
+        var value = currency === 'secondary' ? round2(entered / settings.rate) : entered;
         if (!customerId) throw new Error('اختر الزبون أولًا.');
         if (!(value > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
         if (customer && value > normalizeSummary(customer.summary).balance + 0.005) {
             throw new Error('المبلغ أكبر من الدين المتبقي على هذا الزبون.');
         }
+        var methodId = opts.methodId || defaultPaymentMethodId();
         await applyMovement({
             id: newId('pay_'),
             customerId: customerId,
@@ -464,6 +600,12 @@
             paidDelta: value,
             balanceDelta: -value,
             paymentType: 'payment',
+            methodId: methodId,
+            methodName: paymentMethodName(methodId),
+            paymentCurrency: currency,
+            paymentAmount: currency === 'secondary' ? entered : value,
+            paymentExchangeRate: currency === 'secondary' ? settings.rate : null,
+            paymentCurrencyName: currency === 'secondary' ? settings.name : '',
             note: String(note || '').trim(),
             timestamp: num(timestamp) || Date.now(),
             createdAt: Date.now()
@@ -573,7 +715,21 @@
             }, function (error) {
                 console.error('Customer totals listener failed:', error);
             });
-            state.unsubscribers = [customersUnsub, totalsUnsub];
+            var methodsUnsub = collection(METHODS).onSnapshot(function (snapshot) {
+                state.paymentMethods = snapshot.docs.map(function (doc) {
+                    return Object.assign({ id: doc.id }, doc.data());
+                }).sort(function (a, b) {
+                    if (Boolean(a.isDefault) !== Boolean(b.isDefault)) return a.isDefault ? -1 : 1;
+                    return num(a.createdAt) - num(b.createdAt);
+                });
+                if (!state.paymentMethods.length) seedDefaultMethod();
+                renderPaymentMethods();
+                renderSaleBlocks();
+                if (!el('xmPaymentModal').hidden) renderPaymentForm();
+            }, function (error) {
+                console.error('Payment methods listener failed:', error);
+            });
+            state.unsubscribers = [customersUnsub, totalsUnsub, methodsUnsub];
         } catch (error) {
             console.error('Unable to watch the customer data:', error);
         }
@@ -640,9 +796,15 @@
         '    <header class="xm-head"><div><p class="eyebrow">سداد</p><h2 id="xmPaymentTitle">تسجيل سداد</h2></div></header>',
         '    <p class="xm-pay-customer" id="xmPaymentCustomer"></p>',
         '    <form id="xmPaymentForm" class="xm-form" novalidate>',
-        '      <label for="xmPaymentAmount">المبلغ</label>',
+        '      <label for="xmPaymentAmount">المبلغ <span class="xm-optional" id="xmPaymentAmountUnit"></span></label>',
         '      <input id="xmPaymentAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
         '      <div class="xm-quick-amounts" id="xmQuickAmounts"></div>',
+        '      <label for="xmPaymentMethod">طريقة الدفع</label>',
+        '      <select id="xmPaymentMethod"></select>',
+        '      <div id="xmPaymentCurrencyWrap" hidden>',
+        '        <label for="xmPaymentCurrency">عملة السداد</label>',
+        '        <select id="xmPaymentCurrency"></select>',
+        '      </div>',
         '      <label for="xmPaymentDate">التاريخ</label>',
         '      <input id="xmPaymentDate" type="date">',
         '      <label for="xmPaymentNote">ملاحظة <span class="xm-optional">اختياري</span></label>',
@@ -650,6 +812,22 @@
         '      <p class="xm-error" id="xmPaymentError" role="alert"></p>',
         '      <button class="primary-button" type="submit">تسجيل السداد</button>',
         '    </form>',
+        '  </section>',
+        '</div>',
+
+        '<div class="modal-backdrop xm-backdrop" id="xmPaymentMethodsModal" hidden>',
+        '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="xmPaymentMethodsTitle">',
+        '    <button class="close-button" data-xm-close="xmPaymentMethodsModal" type="button" aria-label="إغلاق">×</button>',
+        '    <div class="xm-body">',
+        '    <header class="xm-head"><div><p class="eyebrow">التحصيل</p><h2 id="xmPaymentMethodsTitle">طرق الدفع</h2></div></header>',
+        '    <p class="xm-methods-hint">هذه الطرق تظهر عند تسجيل سداد أو بيع جزئي، وتُسجَّل مع كل عملية.</p>',
+        '    <form id="xmMethodForm" class="xm-method-form" novalidate>',
+        '      <input id="xmMethodName" type="text" maxlength="40" placeholder="مثال: سيريتل كاش" autocomplete="off">',
+        '      <button class="xm-primary-pill" type="submit">إضافة</button>',
+        '    </form>',
+        '    <p class="xm-error" id="xmMethodError" role="alert"></p>',
+        '    <div class="xm-method-list" id="xmMethodList"></div>',
+        '    </div>',
         '  </section>',
         '</div>',
 
@@ -827,14 +1005,27 @@
             var itemsText = items.map(function (item) {
                 return escapeHtml(item.name) + (num(item.quantity) > 1 ? ' × ' + num(item.quantity) : '');
             }).join(' · ');
+            var methodText = movement.methodName
+                ? '<span class="xm-ledger-method"><i class="fas fa-wallet" aria-hidden="true"></i>' + escapeHtml(movement.methodName) + '</span>'
+                : '';
+            // A payment taken in the secondary currency keeps its own amount and
+            // shows the converted primary value next to it.
+            var paidInSecondary = movement.paymentCurrency === 'secondary' && num(movement.paymentAmount) > 0;
+            var amountCell = isPayment
+                ? (paidInSecondary
+                    ? '<span class="xm-amount-converted" dir="rtl">' +
+                        escapeHtml(numberText(num(movement.paymentAmount)) + ' ' + (movement.paymentCurrencyName || '')) +
+                        ' <span class="xm-amount-converted-base">(' + escapeHtml(numberText(num(movement.paidDelta)) + ' $') + ')</span></span>'
+                    : amountHtml(num(movement.paidDelta)))
+                : amountHtml(Math.abs(isPayment ? num(movement.paidDelta) : num(movement.totalDelta)));
             return [
                 '<article class="xm-ledger-row ' + (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : (movement.paymentType === 'debt' ? 'is-debt' : 'is-cash')) + '">',
                 '  <span class="xm-ledger-icon"><i class="fas ' + icon + '" aria-hidden="true"></i></span>',
                 '  <div class="xm-ledger-body">',
                 '    <div class="xm-ledger-top"><strong>' + label + (num(movement.invoiceNumber) ? ' · ' + num(movement.invoiceNumber) : '') + '</strong>',
-                '      <b class="' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' + (isPayment ? '−' : '') + amountHtml(Math.abs(isPayment ? num(movement.paidDelta) : num(movement.totalDelta))) + '</b></div>',
+                '      <b class="' + (isPayment ? 'is-paid' : isCancel ? 'is-muted' : 'is-debt') + '">' + (isPayment ? '−' : '') + amountCell + '</b></div>',
                 itemsText ? '    <p class="xm-ledger-items">' + itemsText + '</p>' : '',
-                '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span></div>',
+                '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span>' + methodText + '</div>',
                 movement.note ? '    <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
                 '  </div>',
                 '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + amountHtml(num(movement.balanceAfter)) + '</strong></span>',
@@ -904,6 +1095,58 @@
         window.setTimeout(function () { el('xmCustomerName').focus(); }, 60);
     }
 
+    function paymentFormCurrency() {
+        var select = el('xmPaymentCurrency');
+        var settings = displayCurrency();
+        return select && select.value === 'secondary' && settings.enabled ? 'secondary' : 'primary';
+    }
+
+    function paymentAmountInPrimary() {
+        var amount = round2(num(el('xmPaymentAmount').value));
+        var settings = displayCurrency();
+        if (paymentFormCurrency() === 'secondary' && settings.rate > 0) return round2(amount / settings.rate);
+        return amount;
+    }
+
+    function renderQuickAmounts(balance) {
+        var quick = el('xmQuickAmounts');
+        if (!quick) return;
+        var settings = displayCurrency();
+        var secondary = paymentFormCurrency() === 'secondary' && settings.enabled;
+        var factor = secondary ? settings.rate : 1;
+        var unit = secondary ? settings.name : '$';
+        if (!(balance > 0)) { quick.innerHTML = ''; return; }
+        quick.innerHTML =
+            '<button type="button" data-xm-amount="' + round2(balance * factor) + '">كامل الدين (' + numberText(round2(balance * factor)) + ' ' + escapeHtml(unit) + ')</button>' +
+            '<button type="button" data-xm-amount="' + round2(balance * factor / 2) + '">النصف</button>';
+    }
+
+    function renderPaymentForm() {
+        var methodSelect = el('xmPaymentMethod');
+        if (methodSelect) renderMethodOptions(methodSelect);
+        var wrap = el('xmPaymentCurrencyWrap');
+        var currencySelect = el('xmPaymentCurrency');
+        var settings = displayCurrency();
+        if (wrap && currencySelect) {
+            if (settings.enabled) {
+                var previous = currencySelect.value;
+                wrap.hidden = false;
+                currencySelect.innerHTML = '<option value="primary">$ (الأساسية)</option>' +
+                    '<option value="secondary">' + escapeHtml(settings.name) + ' (الثانوية)</option>';
+                currencySelect.value = previous === 'secondary' ? 'secondary' : 'primary';
+            } else {
+                wrap.hidden = true;
+                currencySelect.innerHTML = '<option value="primary">$</option>';
+                currencySelect.value = 'primary';
+            }
+        }
+        var unit = el('xmPaymentAmountUnit');
+        if (unit) unit.textContent = paymentFormCurrency() === 'secondary' ? settings.name : '$';
+        var customerId = el('xmPaymentForm') ? el('xmPaymentForm').dataset.customerId : '';
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (customer) renderQuickAmounts(normalizeSummary(customer.summary).balance);
+    }
+
     function openPayment(customerId) {
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
         if (!customer) return;
@@ -913,13 +1156,10 @@
         form.dataset.customerId = customerId;
         el('xmPaymentError').textContent = '';
         el('xmPaymentCustomer').textContent = customer.name + (summary.balance > 0 ? ' · الدين الحالي ' + money(summary.balance) : ' · لا دين');
-        el('xmPaymentAmount').value = summary.balance > 0 ? String(round2(summary.balance)) : '';
         el('xmPaymentDate').value = new Date().toISOString().slice(0, 10);
-        var quick = el('xmQuickAmounts');
-        quick.innerHTML = summary.balance > 0
-            ? '<button type="button" data-xm-amount="' + round2(summary.balance) + '">كامل الدين</button>' +
-              '<button type="button" data-xm-amount="' + round2(summary.balance / 2) + '">النصف</button>'
-            : '';
+        if (el('xmPaymentCurrency')) el('xmPaymentCurrency').value = 'primary';
+        renderPaymentForm();
+        el('xmPaymentAmount').value = summary.balance > 0 ? String(round2(summary.balance)) : '';
         openModal('xmPaymentModal');
         window.setTimeout(function () { el('xmPaymentAmount').focus(); }, 60);
     }
@@ -989,12 +1229,27 @@
             '  <div class="xm-sale-head"><span class="xm-sale-label">' + label + '</span>',
             '    <div class="xm-seg" role="group" aria-label="طريقة الدفع">',
             '      <button type="button" data-xm-pay-type="cash" class="is-active" data-prefix="' + prefix + '">كاش</button>',
-            '      <button type="button" data-xm-pay-type="debt" data-prefix="' + prefix + '">دين</button>',
+            '      <button type="button" data-xm-pay-type="debt" data-prefix="' + prefix + '">آجل</button>',
+            '      <button type="button" data-xm-pay-type="partial" data-prefix="' + prefix + '">جزئي</button>',
             '    </div>',
             '  </div>',
             '  <div class="xm-sale-customer">',
             '    <select id="' + prefix + 'CustomerSelect" data-prefix="' + prefix + '"><option value="">بدون زبون</option></select>',
             '    <button type="button" class="xm-mini-add" data-xm-new-customer="' + prefix + '" aria-label="زبون جديد"><i class="fas fa-plus" aria-hidden="true"></i></button>',
+            '  </div>',
+            '  <div class="xm-partial" id="' + prefix + 'Partial" hidden>',
+            '    <div class="xm-partial-row">',
+            '      <label for="' + prefix + 'PartialAmount">المدفوع الآن</label>',
+            '      <input id="' + prefix + 'PartialAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" autocomplete="off">',
+            '    </div>',
+            '    <div class="xm-partial-row">',
+            '      <label for="' + prefix + 'PartialMethod">طريقة الدفع</label>',
+            '      <select id="' + prefix + 'PartialMethod"></select>',
+            '    </div>',
+            '    <div class="xm-partial-row" id="' + prefix + 'PartialCurrencyRow">',
+            '      <label for="' + prefix + 'PartialCurrency">عملة الدفع</label>',
+            '      <select id="' + prefix + 'PartialCurrency"></select>',
+            '    </div>',
             '  </div>',
             '  <p class="xm-sale-hint" id="' + prefix + 'CustomerHint"></p>',
             '</div>'
@@ -1005,6 +1260,30 @@
         ['invoice', 'sale'].forEach(function (prefix) {
             var select = el(prefix + 'CustomerSelect');
             if (!select) return;
+            var selectionState = state.selection[prefix];
+            var panel = el(prefix + 'Partial');
+            if (panel) panel.hidden = selectionState.type !== 'partial';
+            if (selectionState.type === 'partial') {
+                var methodSelect = el(prefix + 'PartialMethod');
+                if (methodSelect) renderMethodOptions(methodSelect, selectionState.methodId || undefined);
+                var currencySelect = el(prefix + 'PartialCurrency');
+                var currencyRow = el(prefix + 'PartialCurrencyRow');
+                var settings = displayCurrency();
+                if (currencySelect && currencyRow) {
+                    if (settings.enabled) {
+                        currencyRow.hidden = false;
+                        currencySelect.innerHTML = '<option value="primary">$ (الأساسية)</option>' +
+                            '<option value="secondary">' + escapeHtml(settings.name) + ' (الثانوية)</option>';
+                        currencySelect.value = selectionState.currency === 'secondary' ? 'secondary' : 'primary';
+                    } else {
+                        currencyRow.hidden = true;
+                        currencySelect.innerHTML = '<option value="primary">$</option>';
+                        currencySelect.value = 'primary';
+                    }
+                }
+                var amountInput = el(prefix + 'PartialAmount');
+                if (amountInput && document.activeElement !== amountInput) amountInput.value = selectionState.paidAmount || '';
+            }
             var selection = state.selection[prefix];
             var current = selection.customerId;
             select.innerHTML = '<option value="">بدون زبون</option>' + state.customers.map(function (customer) {
@@ -1058,6 +1337,27 @@
                 renderSaleBlocks();
             });
         }
+        var amountInput = el(prefix + 'PartialAmount');
+        if (amountInput) {
+            amountInput.addEventListener('input', function () {
+                state.selection[prefix].paidAmount = amountInput.value;
+                state.selection[prefix].dirty = true;
+            });
+        }
+        var methodSelect = el(prefix + 'PartialMethod');
+        if (methodSelect) {
+            methodSelect.addEventListener('change', function () {
+                state.selection[prefix].methodId = methodSelect.value;
+                state.selection[prefix].dirty = true;
+            });
+        }
+        var currencySelect = el(prefix + 'PartialCurrency');
+        if (currencySelect) {
+            currencySelect.addEventListener('change', function () {
+                state.selection[prefix].currency = currencySelect.value;
+                state.selection[prefix].dirty = true;
+            });
+        }
     }
 
     function fillInvoiceCustomer(customerId) {
@@ -1071,9 +1371,20 @@
         if (addressInput && !addressInput.value.trim()) addressInput.value = customer.address || '';
     }
 
-    function saleSelectionValid(prefix) {
+    function saleSelectionError(prefix) {
         var selection = state.selection[prefix];
-        return selection.type !== 'debt' || Boolean(selection.customerId);
+        if ((selection.type === 'debt' || selection.type === 'partial') && !selection.customerId) {
+            return 'اختر الزبون قبل حفظ بيع بالآجل أو الجزئي.';
+        }
+        if (selection.type === 'partial') {
+            var paid = num(selection.paidAmount);
+            if (paid === null || !(paid > 0)) return 'أدخل المبلغ المدفوع الآن في البيع الجزئي.';
+        }
+        return '';
+    }
+
+    function saleSelectionValid(prefix) {
+        return !saleSelectionError(prefix);
     }
 
     // When an invoice or a sale is opened for editing, the block shows the link that is
@@ -1123,7 +1434,7 @@
     }
 
     function resetSelection(prefix) {
-        state.selection[prefix] = { dirty: false, customerId: '', type: 'cash' };
+        state.selection[prefix] = { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' };
         var block = el(prefix + 'CustomerBlock');
         if (block) {
             block.querySelectorAll('[data-xm-pay-type]').forEach(function (button) {
@@ -1153,13 +1464,20 @@
             debtsButton.id = 'xmMenuDebts';
             debtsButton.type = 'button';
             debtsButton.innerHTML = '<i class="fas fa-file-invoice-dollar" aria-hidden="true"></i><span>الديون</span>';
+            var methodsButton = document.createElement('button');
+            methodsButton.className = 'toolbar-menu-item';
+            methodsButton.id = 'xmMenuPaymentMethods';
+            methodsButton.type = 'button';
+            methodsButton.innerHTML = '<i class="fas fa-wallet" aria-hidden="true"></i><span>طرق الدفع</span>';
             var anchor = el('accountMenuButton');
             if (anchor && anchor.parentNode === menu) {
                 menu.insertBefore(customersButton, anchor);
                 menu.insertBefore(debtsButton, anchor);
+                menu.insertBefore(methodsButton, anchor);
             } else {
                 menu.appendChild(customersButton);
                 menu.appendChild(debtsButton);
+                menu.appendChild(methodsButton);
             }
         }
 
@@ -1225,6 +1543,20 @@
             if (pay) openPayment(pay.getAttribute('data-xm-pay'));
         });
 
+        if (el('xmPaymentCurrency')) {
+            el('xmPaymentCurrency').addEventListener('change', function () {
+                var customerId = el('xmPaymentForm').dataset.customerId;
+                var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+                renderPaymentForm();
+                if (customer) {
+                    var balance = normalizeSummary(customer.summary).balance;
+                    var settings = displayCurrency();
+                    var factor = paymentFormCurrency() === 'secondary' && settings.enabled ? settings.rate : 1;
+                    el('xmPaymentAmount').value = balance > 0 ? String(round2(balance * factor)) : '';
+                }
+            });
+        }
+
         el('xmQuickAmounts').addEventListener('click', function (event) {
             var button = event.target.closest('[data-xm-amount]');
             if (button) el('xmPaymentAmount').value = button.getAttribute('data-xm-amount');
@@ -1278,7 +1610,10 @@
             var customerId = this.dataset.customerId;
             submit.disabled = true;
             try {
-                await recordPayment(customerId, num(el('xmPaymentAmount').value), el('xmPaymentNote').value, paymentTimestamp());
+                await recordPayment(customerId, num(el('xmPaymentAmount').value), el('xmPaymentNote').value, paymentTimestamp(), {
+                    methodId: el('xmPaymentMethod') ? el('xmPaymentMethod').value : '',
+                    currency: paymentFormCurrency()
+                });
                 closeModal('xmPaymentModal');
                 notify('تم تسجيل السداد وتحديث الدين.');
                 if (state.openCustomerId === customerId) loadLedger(customerId);
@@ -1291,10 +1626,47 @@
 
         el('xmMenuCustomers').addEventListener('click', openCustomers);
         el('xmMenuDebts').addEventListener('click', function () { renderDebts(); openModal('debtsModal'); });
+        el('xmMenuPaymentMethods').addEventListener('click', function () {
+            renderPaymentMethods();
+            el('xmMethodError').textContent = '';
+            openModal('xmPaymentMethodsModal');
+        });
+
+        el('xmMethodForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            var error = el('xmMethodError');
+            error.textContent = '';
+            var button = this.querySelector('button[type="submit"]');
+            button.disabled = true;
+            try {
+                await addPaymentMethod(el('xmMethodName').value);
+                el('xmMethodName').value = '';
+                notify('تمت إضافة طريقة الدفع.');
+            } catch (addError) {
+                error.textContent = addError && addError.message ? addError.message : 'تعذر الحفظ.';
+            } finally {
+                button.disabled = false;
+            }
+        });
+
+        el('xmMethodList').addEventListener('click', async function (event) {
+            var button = event.target.closest('[data-xm-method-delete]');
+            if (!button) return;
+            var id = button.getAttribute('data-xm-method-delete');
+            button.disabled = true;
+            try {
+                await deletePaymentMethod(id);
+                notify('تم حذف طريقة الدفع.');
+            } catch (deleteError) {
+                el('xmMethodError').textContent = deleteError && deleteError.message ? deleteError.message : 'تعذر الحذف.';
+            } finally {
+                button.disabled = false;
+            }
+        });
 
         document.addEventListener('keydown', function (event) {
             if (event.key !== 'Escape') return;
-            ['customersModal', 'customerDetailModal', 'xmCustomerFormModal', 'xmPaymentModal', 'debtsModal'].forEach(closeModal);
+            ['customersModal', 'customerDetailModal', 'xmCustomerFormModal', 'xmPaymentModal', 'debtsModal', 'xmPaymentMethodsModal'].forEach(closeModal);
         });
     }
 
