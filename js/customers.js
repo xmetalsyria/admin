@@ -2152,11 +2152,6 @@
                 openCustomerForm(customer || null);
                 return;
             }
-            var debtExport = event.target.closest('[data-xm-export-debt]');
-            if (debtExport) {
-                exportStatement(debtExport.getAttribute('data-xm-export-debt'), { mode: 'debt' });
-                return;
-            }
             var cycleExport = event.target.closest('[data-xm-cycle-export]');
             if (cycleExport) {
                 exportStatement(state.openCustomerId, { cycleNumber: Number(cycleExport.getAttribute('data-xm-cycle-export')) });
@@ -2194,6 +2189,11 @@
         });
 
         el('debtsModal').addEventListener('click', function (event) {
+            var debtExport = event.target.closest('[data-xm-export-debt]');
+            if (debtExport) {
+                exportStatement(debtExport.getAttribute('data-xm-export-debt'), { mode: 'debt' });
+                return;
+            }
             var pay = event.target.closest('[data-xm-pay]');
             if (pay) openPayment(pay.getAttribute('data-xm-pay'));
         });
