@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=dropdown-arrows-v10">
+    <link rel="stylesheet" href="css/mob-admin.css?v=local-first-1">
     <link rel="stylesheet" href="css/balance-verification.css?v=help-removal-1">
 </head>
 <body class="mob-admin-page">
@@ -55,6 +55,9 @@
 
     <div class="login-screen" id="loginScreen" hidden>
         <main class="login-card auth-page">
+            <button class="auth-close-button" id="authScreenClose" type="button" hidden>
+                <i class="fas fa-arrow-right" aria-hidden="true"></i><span>رجوع إلى التطبيق</span>
+            </button>
             <div class="brand-header">
                 <div class="brand-mark"><img src="icons/icon-512.png" alt="إدارة"></div>
                 <div class="brand-copy">
@@ -98,12 +101,12 @@
                     <span>المتابعة باستخدام Google</span>
                 </button>
                 <p class="form-error" id="googleAuthError" role="alert" hidden></p>
-                <div class="login-divider"><span>أو جرّب التطبيق</span></div>
-                <button class="guest-signin-button" id="guestSignInButton" type="button">
+                <div class="login-divider" id="guestTrialDivider" hidden><span>أو جرّب التطبيق</span></div>
+                <button class="guest-signin-button" id="guestSignInButton" type="button" hidden>
                     <i class="fa-solid fa-flask" aria-hidden="true"></i>
                     <span>الدخول كضيف تجريبي</span>
                 </button>
-                <p class="guest-trial-intro">
+                <p class="guest-trial-intro" id="guestTrialIntro" hidden>
                     <span>حساب مؤقت لاستكشاف الميزات.</span>
                     <span>لا تعتمد عليه كحساب دائم ولا تحفظ فيه معلومات مهمة.</span>
                 </p>
@@ -329,8 +332,9 @@
                     <button class="balance-verification-open toolbar-menu-item" id="openBalanceVerification" type="button"><i class="fas fa-calculator" aria-hidden="true"></i><span>مطابقة الصندوق</span></button>
                     <button class="toolbar-menu-item" id="userProfileButton" type="button"><i class="fas fa-user" aria-hidden="true"></i><span>بيانات المستخدم</span></button>
                     <button class="toolbar-menu-item" id="settingsButton" type="button"><i class="fas fa-cog" aria-hidden="true"></i><span>الإعدادات</span></button>
-                    <button class="toolbar-menu-item account-logout-menu-item" id="accountLogoutButton" type="button"><i class="fas fa-right-from-bracket" aria-hidden="true"></i><span>تسجيل الخروج</span></button>
+                    <button class="toolbar-menu-item account-logout-menu-item" id="accountLogoutButton" type="button" data-account-mode="signin"><i class="fas fa-right-to-bracket" aria-hidden="true"></i><span>تسجيل الدخول</span></button>
                     <p class="account-logout-menu-status" id="accountLogoutStatus" role="status" aria-live="polite" hidden></p>
+                    <p class="account-logout-menu-status sync-status-line" id="syncStatusLine" role="status" aria-live="polite" hidden></p>
                 </div>
             </div>
         </nav>
@@ -1083,11 +1087,31 @@
         <div class="custom-scrollbar-thumb" id="customScrollbarThumb"></div>
     </div>
 
+    <div class="modal-backdrop" id="mergeDataModal" hidden>
+        <section class="modal merge-data-modal" role="dialog" aria-modal="true" aria-labelledby="mergeDataTitle">
+            <h2 id="mergeDataTitle">بيانات على الجهاز وبيانات في الحساب</h2>
+            <p class="merge-data-copy">هذا الجهاز فيه بيانات، وحسابك فيه بيانات أيضًا. اختر أيّهما نعتمد، وسيُنسخ إلى الجانب الآخر.</p>
+            <div class="merge-data-option">
+                <span class="merge-data-option-label">على هذا الجهاز</span>
+                <strong id="mergeDeviceSummary">—</strong>
+            </div>
+            <div class="merge-data-option">
+                <span class="merge-data-option-label">في الحساب</span>
+                <strong id="mergeAccountSummary">—</strong>
+            </div>
+            <button class="primary-button" id="mergeUseAccount" type="button">اعتماد بيانات الحساب</button>
+            <button class="secondary-button merge-data-device" id="mergeUseDevice" type="button">اعتماد بيانات الجهاز</button>
+            <p class="merge-data-note">نحفظ نسخة من الجانب الآخر على هذا الجهاز قبل الاعتماد، فلا تضيع.</p>
+            <p class="form-error" id="mergeDataError" role="alert" hidden></p>
+        </section>
+    </div>
+
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" crossorigin="anonymous"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" crossorigin="anonymous"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js" crossorigin="anonymous"></script>
     <script src="js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1"></script>
-    <script src="js/guest-local-store.js?v=guest-inventory-sessions-1"></script>
+    <script src="js/guest-local-store.js?v=local-first-1"></script>
+    <script src="js/local-sync.js?v=local-first-1"></script>
     <script src="js/local-image-lifecycle.js?v=local-image-lifecycle-1"></script>
     <script src="js/firestore-online-writes.js?v=account-gate-removal-1"></script>
     <script src="js/mob-admin-helpers.js?v=rack-number-normalization-1"></script>
@@ -1096,7 +1120,7 @@
     <script src="js/invoice-renderer.js?v=export-footer-bosranos-1"></script>
     <script src="js/purchase-order-helpers.js?v=purchase-order-currency-precision-3"></script>
     <script src="js/purchase-order-renderer.js?v=purchase-order-ux-5"></script>
-    <script src="js/mob-admin.js?v=dropdown-arrows-v10"></script>
+    <script src="js/mob-admin.js?v=local-first-1"></script>
     <script src="js/balance-verification.js?v=help-removal-1"></script>
 </body>
 </html>

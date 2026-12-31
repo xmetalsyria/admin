@@ -4,6 +4,7 @@
     var DATABASE_NAME = 'xmetal-guest-local-v1';
     var DATABASE_VERSION = 3;
     var GUEST_TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+    var PERMANENT_LOCAL_PREFIX = 'local-device';
     var RECORDS_STORE = 'records';
     var USER_COLLECTION = 'users';
     var META_COLLECTION = '_localMeta';
@@ -1575,10 +1576,49 @@
         });
     }
 
+    function isPermanentLocalUid(uid) {
+        return String(uid || '').indexOf(PERMANENT_LOCAL_PREFIX) === 0;
+    }
+
+    // A permanent local account is the device copy: it never expires and never asks for a
+    // creation time. It is the store the app uses when nobody is signed in.
+    function ensurePermanentLocalAccount(database, userId) {
+        var reference = database.collection(META_COLLECTION).doc('usage');
+        return reference.get().then(function (snapshot) {
+            var now = Date.now();
+            if (snapshot && snapshot.exists) {
+                var existing = snapshot.data() || {};
+                if (existing.accountType === 'local' && existing.status === 'approved') {
+                    return { status: 'approved', permanent: true, expiresAt: null };
+                }
+                var migrated = Object.assign({}, existing, {
+                    uid: userId,
+                    status: 'approved',
+                    accountType: 'local',
+                    createdAt: existing.createdAt || now,
+                    updatedAt: now
+                });
+                return reference.set(migrated).then(function () {
+                    return { status: 'approved', permanent: true, expiresAt: null };
+                });
+            }
+            return reference.set({
+                uid: userId,
+                status: 'approved',
+                accountType: 'local',
+                createdAt: now,
+                updatedAt: now
+            }).then(function () {
+                return { status: 'approved', permanent: true, expiresAt: null };
+            });
+        });
+    }
+
     function ensureGuestAccount(uid, accountCreatedAt, requireAccountCreatedAt) {
         var userId = String(uid || '');
         if (!userId) return Promise.reject(new Error('تعذر تحديد UID للحساب التجريبي.'));
         var database = forUser(userId);
+        if (isPermanentLocalUid(userId)) return ensurePermanentLocalAccount(database, userId);
         var knownCreatedAt = validCreatedAt(accountCreatedAt);
         return deleteExpiredGuestData(userId, knownCreatedAt).then(function (cleanup) {
             if (cleanup.expired) {
@@ -1674,6 +1714,7 @@
     global.XMetalGuestLocalStore = {
         forUser: forUser,
         ensureGuestAccount: ensureGuestAccount,
+        isPermanentLocalUid: isPermanentLocalUid,
         serverTimestamp: function () { return makeFieldValue('serverTimestamp'); },
         increment: function (value) { return makeFieldValue('increment', value); },
         deleteField: function () { return makeFieldValue('delete'); },

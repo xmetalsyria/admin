@@ -3503,3 +3503,68 @@ body input[type="number"]::-webkit-outer-spin-button {
     background: color-mix(in srgb, var(--danger) 12%, var(--surface));
     color: var(--danger);
 }
+
+/* Local-first: sign-in overlay, sync status, data merge dialog */
+.login-screen.is-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+.login-card { position: relative; }
+.account-logout-menu-item[data-account-mode="signin"] { color: var(--blue); }
+.account-logout-menu-item[data-account-mode="signin"] i { color: var(--blue); }
+.auth-close-button {
+    position: absolute;
+    top: 10px;
+    inset-inline-start: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid rgba(36,117,210,.22);
+    border-radius: 999px;
+    background: var(--blue-bg);
+    color: var(--blue);
+    font: inherit;
+    font-size: .74rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+.auth-close-button[hidden] { display: none; }
+.auth-close-button:hover { border-color: var(--blue); }
+.auth-close-button i { font-size: .8rem; }
+
+.sync-status-line { color: var(--muted); font-size: .7rem; }
+
+.merge-data-modal { display: grid; gap: 10px; max-width: 460px; text-align: right; }
+.merge-data-modal h2 { margin: 0; font-size: 1.1rem; }
+.merge-data-copy { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.8; }
+.merge-data-option {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #f8fafc;
+}
+.merge-data-option-label { color: var(--muted); font-size: .72rem; font-weight: 700; }
+.merge-data-option strong { color: var(--text); font-size: .84rem; line-height: 1.7; }
+.merge-data-modal .primary-button { margin-top: 4px; }
+.merge-data-device {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 46px;
+    padding: 8px 14px;
+    border: 1px solid rgba(125,178,255,.38);
+    border-radius: 14px;
+    background: rgba(125,178,255,.08);
+    color: var(--blue);
+    font: inherit;
+    font-weight: 800;
+}
+.merge-data-note { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.7; }

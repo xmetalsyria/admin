@@ -7,6 +7,8 @@
     var offlineGuestUser = null;
     var OFFLINE_GUEST_UID_KEY = 'idaraOfflineGuestUid:' + String(window.firebaseProjectId || 'idara');
     var OFFLINE_GUEST_CREATED_AT_KEY = 'idaraOfflineGuestCreatedAt:' + String(window.firebaseProjectId || 'idara');
+    var LOCAL_DEVICE_UID_PREFIX = 'local-device-';
+    var LOCAL_DEVICE_UID_KEY = 'idaraLocalDeviceUid:' + String(window.firebaseProjectId || 'idara');
     var INVENTORY_COUNT_HANDOFF_KEY = 'xmetalInventoryCountSession:' + String(window.firebaseProjectId || 'idara');
     var SALES_REPORTS_HANDOFF_KEY = 'xmetalSalesReportsSession:' + String(window.firebaseProjectId || 'idara');
     var pendingSyncRevisionIncrements = Object.create(null);
@@ -398,6 +400,35 @@
             console.error('Unable to clear the inventory session handoff:', error);
         }
     }
+    var LOCAL_AUTH_METHODS = [
+        'signInWithEmailAndPassword',
+        'createUserWithEmailAndPassword',
+        'sendPasswordResetEmail',
+        'signInWithPopup',
+        'signInWithRedirect',
+        'getRedirectResult',
+        'onAuthStateChanged',
+        'setPersistence',
+        'signInAnonymously',
+        'updateCurrentUser',
+        'useDeviceLanguage'
+    ];
+    // In local mode the app runs on a device identity, but signing in must still reach
+    // Firebase Auth, so the stand-in exposes the real auth methods bound to it.
+    function makeLocalAuthShim(onSignOut) {
+        var shim = {
+            get currentUser() { return offlineGuestUser; },
+            signOut: onSignOut
+        };
+        if (firebaseAuth) {
+            LOCAL_AUTH_METHODS.forEach(function (name) {
+                if (typeof firebaseAuth[name] !== 'function') return;
+                shim[name] = firebaseAuth[name].bind(firebaseAuth);
+            });
+        }
+        return shim;
+    }
+
     function activateOfflineGuest(uid) {
         var userId = String(uid || offlineGuestUid());
         var wasStoredIdentity = storedOfflineGuestUid() === userId;
@@ -416,22 +447,56 @@
             requiresGuestCreationTime: requiresCreationTime
         };
         saveOfflineGuestUid(offlineGuestUser.uid);
-        auth = {
-            get currentUser() { return offlineGuestUser; },
-            signOut: function () {
-                clearOfflineGuestUid();
-                offlineGuestUser = null;
-                auth = firebaseAuth;
-                return Promise.resolve().then(function () { return applyAuthState(null); });
-            }
+        auth = makeLocalAuthShim(function () {
+            clearOfflineGuestUid();
+            offlineGuestUser = null;
+            auth = firebaseAuth;
+            return Promise.resolve().then(function () { return applyAuthState(null); });
+        });
+        return offlineGuestUser;
+    }
+    function localDeviceUid() {
+        var fallback = LOCAL_DEVICE_UID_PREFIX + String(window.firebaseProjectId || 'idara');
+        try {
+            var stored = localStorage.getItem(LOCAL_DEVICE_UID_KEY);
+            if (stored && stored.indexOf(LOCAL_DEVICE_UID_PREFIX) === 0) return stored;
+            localStorage.setItem(LOCAL_DEVICE_UID_KEY, fallback);
+        } catch (error) {
+            console.warn('Unable to read the local device identity:', error);
+        }
+        return fallback;
+    }
+    function isLocalDeviceUser(user) {
+        var current = user || (auth && auth.currentUser);
+        return Boolean(current && current.isAnonymous &&
+            String(current.uid || '').indexOf(LOCAL_DEVICE_UID_PREFIX) === 0);
+    }
+    // The device copy: a permanent local account that opens the app without signing in.
+    function activateLocalDevice() {
+        var uid = localDeviceUid();
+        offlineGuestUser = {
+            uid: uid,
+            isAnonymous: true,
+            localDevice: true,
+            displayName: 'نسخة الجهاز',
+            email: null,
+            metadata: {},
+            requiresGuestCreationTime: false
         };
+        auth = makeLocalAuthShim(function () {
+            offlineGuestUser = null;
+            auth = firebaseAuth;
+            return Promise.resolve().then(function () { return applyAuthState(restoreOfflineGuestIfNeeded()); });
+        });
         return offlineGuestUser;
     }
     function restoreOfflineGuestIfNeeded() {
         if (auth && auth.currentUser) return null;
         var storedUid = storedOfflineGuestUid();
-        if (navigator.onLine !== false && firebaseAuth && storedUid.indexOf('offline-guest-') !== 0) return null;
-        return activateOfflineGuest(storedUid || offlineGuestUid());
+        if (navigator.onLine === false && storedUid && storedUid.indexOf('offline-guest-') === 0) {
+            return activateOfflineGuest(storedUid);
+        }
+        return activateLocalDevice();
     }
     var databaseFieldValue = {
         serverTimestamp: function () {
@@ -13642,6 +13707,11 @@
         }
     });
     $('accountLogoutButton').addEventListener('click', async function () {
+        if (isLocalDeviceUser()) {
+            setToolbarMenuOpen(false);
+            openAuthScreen();
+            return;
+        }
         var status = $('accountLogoutStatus');
         var button = $('accountLogoutButton');
         status.textContent = '';
@@ -15676,7 +15746,11 @@
                 showSplash();
             }
             activeAuthUid = currentUser.uid;
+            authOverlayOpen = false;
+            $('loginScreen').classList.remove('is-overlay');
             $('loginScreen').hidden = true;
+            var authCloseButton = $('authScreenClose');
+            if (authCloseButton) authCloseButton.hidden = true;
             try {
                 if (currentUser.isAnonymous) {
                     await ensureGuestAccount(currentUser);
@@ -15685,7 +15759,9 @@
                 await persistPendingRegistrationProfile(currentUser);
                 if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
                 setOfflineReadOnlyMode(!currentUser.isAnonymous && navigator.onLine === false);
-                setGuestTrialNoticeVisible(currentUser.isAnonymous);
+                setGuestTrialNoticeVisible(currentUser.isAnonymous && !isLocalDeviceUser(currentUser));
+                $('settingsBackupTab').hidden = isGuestTrialUser();
+                updateAccountMenuState(currentUser);
                 $('appShell').hidden = false;
                 await loadData();
                 if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
@@ -15693,6 +15769,7 @@
                     startBackgroundDataRefresh(currentUser, authUserChanged || Boolean(forceRefresh));
                 }
                 maybeShowBackupReminder(currentUser);
+                handleAccountSyncState(currentUser);
             } catch (error) {
                 if (!isCurrentAuthUser(currentUser.uid) || activeAuthUid !== currentUser.uid) return;
                 if (currentUser.isAnonymous) {
@@ -15747,6 +15824,211 @@
         }
         hideSplash();
     }
+
+    var authOverlayOpen = false;
+    var mergeDialogPending = null;
+
+    function updateAccountMenuState(user) {
+        var current = user || (auth && auth.currentUser);
+        var button = $('accountLogoutButton');
+        if (button) {
+            var label = button.querySelector('span');
+            var icon = button.querySelector('i');
+            var signedOut = isLocalDeviceUser(current) || !current;
+            button.dataset.accountMode = signedOut ? 'signin' : 'signout';
+            if (label) label.textContent = signedOut ? 'تسجيل الدخول' : 'تسجيل الخروج';
+            if (icon) icon.className = signedOut ? 'fas fa-right-to-bracket' : 'fas fa-right-from-bracket';
+            button.setAttribute('aria-label', signedOut ? 'تسجيل الدخول إلى حساب' : 'تسجيل الخروج من الحساب');
+        }
+        updateSyncStatusLine();
+    }
+
+    function syncStatusText() {
+        var sync = window.XMetalLocalSync;
+        if (!sync) return '';
+        var state = sync.status();
+        if (state.state === 'syncing') return 'جارٍ مزامنة الحساب…';
+        if (state.state === 'error') return state.error || 'تعذرت المزامنة؛ ستُعاد المحاولة.';
+        if (state.lastSyncAt) {
+            var time = new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZone: SYSTEM_TIME_ZONE
+            }).format(new Date(state.lastSyncAt));
+            return 'مُزامن مع الحساب · ' + time;
+        }
+        return '';
+    }
+
+    function updateSyncStatusLine() {
+        var line = $('syncStatusLine');
+        if (!line) return;
+        var current = auth && auth.currentUser;
+        var text = current && !current.isAnonymous ? syncStatusText() : '';
+        line.textContent = text;
+        line.hidden = !text;
+    }
+
+    function openAuthScreen() {
+        authOverlayOpen = true;
+        showError('loginError', '');
+        showError('registerError', '');
+        showError('googleAuthError', '');
+        $('loginForm').hidden = false;
+        $('registerForm').hidden = true;
+        $('loginHeader').hidden = false;
+        $('registerHeader').hidden = true;
+        $('showRegisterButton').hidden = false;
+        $('authProviderOptions').hidden = false;
+        $('loginScreen').classList.add('is-overlay');
+        $('loginScreen').hidden = false;
+        var closeButton = $('authScreenClose');
+        if (closeButton) closeButton.hidden = false;
+    }
+
+    function closeAuthScreen() {
+        authOverlayOpen = false;
+        $('loginScreen').classList.remove('is-overlay');
+        $('loginScreen').hidden = true;
+        var closeButton = $('authScreenClose');
+        if (closeButton) closeButton.hidden = true;
+        showError('loginError', '');
+        showError('registerError', '');
+    }
+
+    function syncConfigFor(user) {
+        var store = window.XMetalGuestLocalStore;
+        if (!store || !user || !user.uid) return null;
+        var localUid = localDeviceUid();
+        return {
+            localUid: localUid,
+            accountUid: user.uid,
+            local: store.forUser(localUid),
+            cloud: window.getFirebaseDb()
+        };
+    }
+
+    async function handleAccountSyncState(user) {
+        var current = user || (auth && auth.currentUser);
+        if (!current || !current.uid) return;
+        var sync = window.XMetalLocalSync;
+        if (!sync) return;
+        if (current.isAnonymous) {
+            sync.stop();
+            updateSyncStatusLine();
+            return;
+        }
+        if (navigator.onLine === false) {
+            updateSyncStatusLine();
+            return;
+        }
+        if (mergeDialogPending) return;
+        if (sync.isRunning() && sync.status().accountUid === current.uid) {
+            updateSyncStatusLine();
+            return;
+        }
+        try {
+            var settings = syncConfigFor(current);
+            if (!settings) return;
+            sync.configure(settings);
+            await sync.loadShadow();
+            var info = await sync.inspect();
+            if (info.needsDecision) {
+                showMergeDialog(current, info);
+                return;
+            }
+            await sync.start(settings);
+            updateSyncStatusLine();
+        } catch (error) {
+            console.warn('Unable to start account sync:', error);
+            updateSyncStatusLine();
+        }
+    }
+
+    function formatSyncCounts(counts) {
+        var labels = {
+            items: 'صنفًا',
+            sales: 'عملية بيع',
+            categories: 'فئة',
+            purchaseInvoices: 'فاتورة شراء',
+            purchaseOrders: 'طلبية شراء',
+            activityLog: 'سجل نشاط'
+        };
+        var parts = [];
+        Object.keys(counts || {}).forEach(function (key) {
+            if (!labels[key] || !counts[key]) return;
+            parts.push(new Intl.NumberFormat('ar-SA-u-nu-latn').format(counts[key]) + ' ' + labels[key]);
+        });
+        return parts.length ? parts.join('، ') : 'لا بيانات';
+    }
+
+    function showMergeDialog(user, info) {
+        mergeDialogPending = { user: user, info: info };
+        $('mergeDeviceSummary').textContent = formatSyncCounts(info.localCollections);
+        $('mergeAccountSummary').textContent = formatSyncCounts(info.cloudCollections);
+        var errorBox = $('mergeDataError');
+        errorBox.textContent = '';
+        errorBox.hidden = true;
+        $('mergeUseAccount').disabled = false;
+        $('mergeUseDevice').disabled = false;
+        $('mergeDataModal').hidden = false;
+    }
+
+    async function applyMergeChoice(side) {
+        var pending = mergeDialogPending;
+        if (!pending) return;
+        var sync = window.XMetalLocalSync;
+        var settings = syncConfigFor(pending.user);
+        var accountButton = $('mergeUseAccount');
+        var deviceButton = $('mergeUseDevice');
+        var errorBox = $('mergeDataError');
+        if (!sync || !settings) return;
+        accountButton.disabled = true;
+        deviceButton.disabled = true;
+        errorBox.hidden = true;
+        try {
+            if (side === 'account') await sync.backupLocalSide();
+            else await sync.backupCloudSide();
+            sync.configure(settings);
+            await sync.reconcile(side === 'account' ? 'cloud-wins' : 'local-wins');
+            await sync.start(settings);
+            $('mergeDataModal').hidden = true;
+            mergeDialogPending = null;
+            notify(side === 'account' ? 'تم اعتماد بيانات الحساب على هذا الجهاز.' : 'تم رفع بيانات الجهاز إلى الحساب.');
+            resetUserDataState();
+            if (auth && auth.currentUser && auth.currentUser.uid === pending.user.uid) {
+                await applyAuthState(auth.currentUser, true);
+            }
+            updateSyncStatusLine();
+        } catch (error) {
+            console.error('Unable to finish the data merge:', error);
+            errorBox.textContent = 'تعذر إكمال العملية. تحقق من الاتصال وحاول مجددًا.';
+            errorBox.hidden = false;
+            accountButton.disabled = false;
+            deviceButton.disabled = false;
+        }
+    }
+
+    function wireLocalFirstControls() {
+        var closeButton = $('authScreenClose');
+        if (closeButton) closeButton.addEventListener('click', closeAuthScreen);
+        if ($('mergeUseAccount')) $('mergeUseAccount').addEventListener('click', function () { applyMergeChoice('account'); });
+        if ($('mergeUseDevice')) $('mergeUseDevice').addEventListener('click', function () { applyMergeChoice('device'); });
+        if ($('mergeDataModal')) {
+            $('mergeDataModal').addEventListener('click', function (event) {
+                if (event.target !== this || !mergeDialogPending) return;
+                window.setTimeout(function () {
+                    if (mergeDialogPending) $('mergeDataModal').hidden = false;
+                }, 0);
+            });
+        }
+        window.addEventListener('xmetal-sync-status', updateSyncStatusLine);
+        window.addEventListener('online', function () {
+            var current = auth && auth.currentUser;
+            if (current && !current.isAnonymous) handleAccountSyncState(current);
+        });
+    }
+    wireLocalFirstControls();
 
     function observeAuthState() {
         if (authObserverStarted) return;
