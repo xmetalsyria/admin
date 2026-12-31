@@ -1,14 +1,14 @@
 const {chromium}=require('playwright-core');
 const {serve}=require('./serve');
-async function open(viewport){
-  const s=await serve(8099);
+async function open(viewport,url){
+  const s=url?null:await serve(8099);
   const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
   const page=await (await b.newContext({viewport:viewport||{width:390,height:844},locale:'ar',serviceWorkers:'block'})).newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push('pageerror: '+e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push('console: '+m.text().slice(0,180));});
-  await page.goto('http://localhost:8099/index.html',{waitUntil:'load'});
-  await page.waitForTimeout(4500);
+  await page.goto(url||'http://localhost:8099/index.html',{waitUntil:'load'});
+  await page.waitForTimeout(url?6000:4500);
   return {s,b,page,errors};
 }
 async function signIn(page,email,pass){
