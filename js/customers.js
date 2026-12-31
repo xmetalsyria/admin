@@ -2756,6 +2756,11 @@
         saleSelectionValid: saleSelectionValid,
         resetSelection: resetSelection,
         customers: function () { return state.customers.slice(); },
+        // read-only access for the treasury screen: it recomputes the same receipts
+        methods: function () { return state.paymentMethods.slice(); },
+        methodReceipts: methodReceipts,
+        methodCurrencyOf: methodCurrency,
+        refreshReceipts: loadReceiptMovements,
         totals: function () { return Object.assign({}, state.totals); }
     };
 })(window);

@@ -553,3 +553,100 @@
     cursor: pointer;
 }
 .xm-method-edit:hover { border-color: var(--blue); color: var(--blue); }
+
+/* ---- treasury ---- */
+.xm-treasury-totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin: 14px 0 4px;
+}
+.xm-treasury-total {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, 0));
+}
+.xm-treasury-total span { font-size: .72rem; opacity: .72; font-weight: 700; }
+.xm-treasury-total strong { font-size: 1.16rem; font-weight: 800; letter-spacing: .2px; }
+
+.xm-account-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.xm-account-card {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 14px 16px;
+    background: var(--surface);
+}
+.xm-account-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.xm-account-title { display: flex; flex-direction: column; gap: 3px; }
+.xm-account-title strong { font-size: .95rem; font-weight: 800; }
+.xm-account-title span { font-size: .72rem; opacity: .7; }
+.xm-account-balance { text-align: left; font-size: 1.02rem; font-weight: 800; display: flex; flex-direction: column; gap: 2px; }
+.xm-account-balance.is-negative { color: #e5484d; }
+.xm-account-extra { font-size: .7rem; font-weight: 600; opacity: .65; }
+.xm-account-actions { display: flex; gap: 8px; margin-top: 12px; }
+.xm-account-action {
+    flex: 1;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-2, rgba(255, 255, 255, .04));
+    color: var(--text);
+    font: inherit;
+    font-size: .8rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+.xm-account-action:hover { border-color: var(--blue); color: var(--blue); }
+
+.xm-treasury-card { margin-top: 14px; }
+.xm-treasury-log-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 20px 0 8px;
+}
+.xm-treasury-log-head strong { font-size: .92rem; font-weight: 800; }
+.xm-treasury-log-head span { font-size: .72rem; opacity: .6; }
+.xm-treasury-log { display: flex; flex-direction: column; gap: 8px; }
+.xm-movement-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+}
+.xm-movement-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.xm-movement-info strong { font-size: .88rem; font-weight: 800; }
+.xm-movement-info span { font-size: .74rem; opacity: .74; overflow: hidden; text-overflow: ellipsis; }
+.xm-movement-time { font-size: .68rem; opacity: .55; }
+.xm-movement-delete { flex: 0 0 auto; }
+
+/* the delete control on a treasury movement is a quiet icon, not an action button */
+.xm-movement-delete {
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    min-height: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    opacity: .5;
+    font-size: .78rem;
+}
+.xm-movement-delete:hover { opacity: 1; border-color: #e5484d; color: #e5484d; }

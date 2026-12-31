@@ -10700,7 +10700,7 @@
     function renderOperationLogRecord(doc, sequenceNumber) {
         var record = doc.data() || {};
         operationsLogSummaries[doc.id] = record;
-        var actionLabels = { created: 'إنشاء', updated: 'تعديل', cancelled: 'إلغاء', deleted: 'حذف' };
+        var actionLabels = { created: 'إنشاء', updated: 'تعديل', cancelled: 'إلغاء', deleted: 'حذف', withdrawal: 'سحب من حساب', transfer: 'تحويل بين الحسابات' };
         var entityLabels = { sale: 'بيع فردي', invoice: 'فاتورة', item: 'منتج', productInvoice: 'فاتورة مشتريات', purchaseInvoice: 'فاتورة مشتريات', category: 'فئة', settings: 'إعدادات', account: 'الحساب', accountSecurity: 'أمان الحساب', balanceVerification: 'تحقق رصيد', dailyProfitSummary: 'ملخص الأرباح', customer: 'زبون', customerPayment: 'سداد زبون', debt: 'دين', withdrawal: 'سحب من حساب', transfer: 'تحويل بين الحسابات', purchaseOrder: 'طلب شراء' };
         var actorName = record.actor && record.actor.displayName && !/@/.test(record.actor.displayName)
             ? record.actor.displayName
@@ -10714,9 +10714,11 @@
         var transactionMarkup = transactionNumber && transactionNumber !== operationNumber
             ? '<small class="operations-log-sale-number">' + transactionLabel + ': ' + esc(transactionNumber) + '</small>'
             : '';
+        var actionLabel = actionLabels[record.actionType] || record.actionType || 'عملية';
+        var entityLabel = entityLabels[record.entity] || record.entity || 'بيانات';
         var title = isPurchaseInvoice
             ? 'إضافة فاتورة'
-            : (actionLabels[record.actionType] || record.actionType || 'عملية') + ' · ' + (entityLabels[record.entity] || record.entity || 'بيانات');
+            : (actionLabel === entityLabel ? actionLabel : actionLabel + ' · ' + entityLabel);
         var details = record.entity === 'productInvoice'
             ? 'فاتورة مشتريات سابقة؛ تفاصيلها محفوظة في سجل الفواتير.'
             : record.details || 'تغيير بيانات';
