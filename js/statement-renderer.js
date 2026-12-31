@@ -23,12 +23,12 @@
 
     function columns() {
         return [
-            { title: 'م', width: 34, key: 'number' },
-            { title: 'التاريخ', width: 104, key: 'date' },
-            { title: 'البيان', width: 262, key: 'detail' },
-            { title: 'المبلغ', width: 124, key: 'amount' },
-            { title: 'طريقة الدفع', width: 100, key: 'method' },
-            { title: 'الرصيد بعدها', width: 136, key: 'balance' }
+            { title: 'م', width: 30, key: 'number' },
+            { title: 'التاريخ', width: 126, key: 'date' },
+            { title: 'البيان', width: 246, key: 'detail' },
+            { title: 'المبلغ', width: 120, key: 'amount' },
+            { title: 'طريقة الدفع', width: 96, key: 'method' },
+            { title: 'الرصيد بعدها', width: 142, key: 'balance' }
         ];
     }
 
@@ -83,7 +83,7 @@
                 else value = row.balance || '—';
                 context.fillStyle = '#203044';
                 var maxWidth = column.width - 10;
-                var fontSize = 11;
+                var fontSize = column.key === 'date' ? 10 : 11;
                 var lines;
                 do {
                     context.font = '700 ' + fontSize + 'px ' + I.FONT;

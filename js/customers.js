@@ -1580,13 +1580,16 @@
         }
         var amount = isPayment
             ? '−' + amountIn(movement.receivedCurrency || currency, num(movement.receivedAmount) || num(movement.paidDelta))
-            : amountIn(currency, Math.abs(num(movement.totalDelta)));
+            : (isCancel ? '−' : '') + amountIn(currency, Math.abs(num(movement.totalDelta)));
         var after = movement.balancesAfter || {};
-        var balance = CURRENCIES.filter(function (code) {
+        // The running balance is shown in the movement's own currency; the other
+        // currency is added only when this movement actually touched it.
+        var codes = [currency];
+        var touched = movement.appliedCurrency || movement.receivedCurrency;
+        if (touched && touched !== currency && CURRENCIES.indexOf(touched) !== -1) codes.push(touched);
+        var balance = codes.map(function (code) {
             var value = after[code] !== undefined ? num(after[code]) : (code === currency ? num(movement.balanceAfter) : 0);
-            return Math.abs(value) > 0.004;
-        }).map(function (code) {
-            return amountIn(code, after[code] !== undefined ? num(after[code]) : num(movement.balanceAfter));
+            return amountIn(code, value);
         }).join(' · ');
         return {
             date: formatDate(movement.timestamp),
