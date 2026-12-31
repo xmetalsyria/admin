@@ -15,6 +15,9 @@ Run: 2026-12-31 21:04–21:39 (tested on https://xmetalsyria.github.io/admin/, g
 | Cancel invoice | Native confirm «إلغاء فاتورة مبيعات 000001 وإعادة منتجاتها إلى المخزون؟» → records «لا توجد عمليات بيع حتى الآن», stock 18 → 20 |
 | Edit invoice | Qty 2 → 1 via «إنقاص الكمية», details «القطع 1 · الإجمالي 150 $», save → stock 18 → 19 |
 | Inventory count | Both paths proven (accept expected 20; manual 18 with «الفروقات 1»), stock updated; also on the standalone build |
+| Purchase order | 3 pcs, expected 300 $; save says «تم حفظ الطلبية … دون تغيير المخزون أو المبيعات», stock stays 20; history shows «طلبية شراء رقم 1 · 1 صنف · 3 قطع · 300 $» with معاينة/تعديل/حذف |
+| Currency modes | Secondary «ل.س» at 15,000: product card converts 100 $ → 1,500,000 ل.س and 150 $ → 2,250,000 ل.س exactly; defaults switch to the secondary currency |
+| Categories | «تفعيل الفئات» → tabs «إضافة وإدارة الفئات» / «إضافة منتجات إلى فئة»; added «بطاريات» → «0 منتج · تمت إضافة الفئة» |
 
 ## Findings
 
@@ -23,8 +26,8 @@ Run: 2026-12-31 21:04–21:39 (tested on https://xmetalsyria.github.io/admin/, g
 
 ## Still to verify
 
-- Purchase order: add product → set qty/price → «حفظ الطلب» → appears in «سجل الطلبات»; confirm whether it moves stock or only records an order.
-- Currency settings (add currency, switch primary, secondary sale price), categories (add/edit/assign), product edit and delete.
+- Product edit and delete: clicking the product card body does not open an editor; find the control (pencil / long-press / «تعديل») and prove edit + delete with stock and ledger effects.
+- Assign products to a category (tab «إضافة منتجات إلى فئة») and confirm the filter/count updates.
 - Dark and light mode screenshots of the final screens.
 
 ## Test harness
