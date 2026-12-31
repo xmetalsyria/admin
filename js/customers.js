@@ -1121,15 +1121,9 @@
     function renderCustomers() {
         var stats = el('xmCustomerStats');
         if (stats) {
+            // Totals for debts and settlements belong to the Debts section only;
+            // the customer list just says how many customers there are.
             stats.innerHTML = [
-                '<div class="xm-stat"><span>إجمالي الديون</span><strong class="is-debt">' +
-                    CURRENCIES.filter(function (code) { return state.totals.debt[code] > 0.004; })
-                        .map(function (code) { return '<span>' + escapeHtml(amountIn(code, state.totals.debt[code])) + '</span>'; }).join('') +
-                    (state.totals.debt.primary > 0.004 || state.totals.debt.secondary > 0.004 ? '' : '<span>0 $</span>') + '</strong></div>',
-                '<div class="xm-stat"><span>المسدَّد</span><strong class="is-paid">' +
-                    CURRENCIES.filter(function (code) { return state.totals.paid[code] > 0.004; })
-                        .map(function (code) { return '<span>' + escapeHtml(amountIn(code, state.totals.paid[code])) + '</span>'; }).join('') +
-                    (state.totals.paid.primary > 0.004 || state.totals.paid.secondary > 0.004 ? '' : '<span>0 $</span>') + '</strong></div>',
                 '<div class="xm-stat"><span>زبائن</span><strong>' + state.totals.customersCount + '</strong></div>'
             ].join('');
         }
@@ -1229,7 +1223,7 @@
                 : '',
             '<div class="xm-actions">',
             hasDebt
-                ? '  <button class="xm-action is-primary" data-xm-pay="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تسجيل سداد</button>'
+                ? '  <button class="xm-action is-primary" data-xm-jump-settle="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تسجيل سداد</button>'
                 : '  <button class="xm-action is-primary" type="button" disabled><i class="fas fa-circle-check" aria-hidden="true"></i> لا دين مستحق</button>',
             '  <button class="xm-action" data-xm-edit="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>',
             '  <button class="xm-action" data-xm-export="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-file-image" aria-hidden="true"></i> تصدير الكشف</button>',
@@ -2040,6 +2034,16 @@
             if (edit) {
                 var customer = state.customers.find(function (entry) { return entry.id === edit.getAttribute('data-xm-edit'); });
                 openCustomerForm(customer || null);
+                return;
+            }
+            var jump = event.target.closest('[data-xm-jump-settle]');
+            if (jump) {
+                var jumpId = jump.getAttribute('data-xm-jump-settle');
+                closeModal('customerDetailModal');
+                closeModal('customersModal');
+                renderDebts();
+                openModal('debtsModal');
+                window.setTimeout(function () { openPayment(jumpId); }, 220);
                 return;
             }
             var exporter = event.target.closest('[data-xm-export]');
