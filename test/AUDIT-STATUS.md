@@ -66,3 +66,10 @@ Sweep at 390 px (phone) and 1280 px (desktop), light and dark.
 
 - **Payment badge wording**: the invoice record shows «الزبون: زبون تجريبي بدون زبون». The badge reads `sale.paymentType`, which the invoice save path never writes, so it always falls back to «بدون زبون». Removed the customer-link condition (26b2a95) but the real fix is to persist the chosen payment type on the invoice sale and render كاش/آجل/جزئي from it.
 - Minor: the last hint line in the invoice payment card («البيع نقدًا دون ربط زبون») sits on the card edge and looks clipped until scrolled; needs a little bottom padding.
+
+### Second pass (company, profile, analytics)
+
+- Company profile modal: clean.
+- User profile modal: **FIXED** — the programmatic focus on the dialog title drew a stray box over «بيانات المستخدم»; title focus outline removed (887788b).
+- Sales analytics: clean numbers; the period filter row clips «اليوم» at the right edge on a 390 px screen (needs horizontal scroll or wrapping).
+- Open: in guest/local mode the profile still shows «بيانات الحساب» + «تغيير كلمة المرور», which mean nothing without an account.
