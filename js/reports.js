@@ -30,8 +30,41 @@
         return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(value) || 0);
     }
 
-    function formatMoney(value) {
+    // The reports follow the same price display choice as the app: secondary only,
+    // primary only, or both. Without a saved rate nothing is converted.
+    var currencyDisplay = { enabled: false, rate: 0, mode: 'primary', name: 'ل.س' };
+
+    function primaryText(value) {
         return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(value) || 0) + ' $';
+    }
+
+    function secondaryText(value) {
+        return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(Number(value) || 0)) + ' ' + currencyDisplay.name;
+    }
+
+    function formatMoney(value) {
+        var amount = Number(value) || 0;
+        if (!currencyDisplay.enabled || !(currencyDisplay.rate > 0)) return primaryText(amount);
+        if (currencyDisplay.mode === 'secondary') return secondaryText(amount * currencyDisplay.rate);
+        if (currencyDisplay.mode === 'both') return primaryText(amount) + ' / ' + secondaryText(amount * currencyDisplay.rate);
+        return primaryText(amount);
+    }
+
+    async function loadCurrencyDisplay() {
+        try {
+            var doc = await currentCollection('currencySettings').doc('settings').get();
+            var saved = doc && doc.exists ? doc.data() || {} : {};
+            var rate = Number(saved.exchangeRate);
+            currencyDisplay = {
+                enabled: Boolean(saved.secondaryCurrencyEnabled) && rate > 0,
+                rate: rate > 0 ? rate : 0,
+                mode: ['primary', 'secondary', 'both'].indexOf(saved.defaultPriceDisplayCurrency) !== -1
+                    ? saved.defaultPriceDisplayCurrency : 'primary',
+                name: saved.secondaryCurrencyName || 'ل.س'
+            };
+        } catch (error) {
+            currencyDisplay = { enabled: false, rate: 0, mode: 'primary', name: 'ل.س' };
+        }
     }
 
     function formatDate(timestamp) {
@@ -103,6 +136,7 @@
             var salesPromise = getCollection('sales');
             var itemsPromise = getCollection('items');
             var categoriesPromise = getCollection('categories');
+            await loadCurrencyDisplay();
             var results = await Promise.all([salesPromise, itemsPromise, categoriesPromise]);
             if (generation !== authGeneration || !activeUser) return;
 

@@ -88,7 +88,9 @@
         return {
             enabled: Boolean(settings.secondaryCurrencyEnabled) && rate > 0,
             rate: rate > 0 ? rate : 0,
-            name: settings.secondaryCurrencyName || 'ل.س'
+            name: settings.secondaryCurrencyName || 'ل.س',
+            mode: ['primary', 'secondary', 'both'].indexOf(settings.defaultPriceDisplayCurrency) !== -1
+                ? settings.defaultPriceDisplayCurrency : 'primary'
         };
     }
 
@@ -221,6 +223,16 @@
             var extra = Math.abs(round2(bucket[other])) > 0.004
                 ? '<span class="xm-account-extra">+ ' + escapeHtml(amountText(other, bucket[other])) + '</span>'
                 : '';
+            // The balance stays in the currency the money is actually in. When the app
+            // is set to show prices in the other currency, the equivalent is added
+            // underneath so no screen breaks the display rule.
+            var settings = currencySettings();
+            var displayMode = settings.enabled ? (settings.mode || 'primary') : 'primary';
+            if (settings.enabled && settings.rate > 0 && displayMode !== 'primary' && own === 'primary') {
+                extra += '<span class="xm-account-extra">≈ ' + escapeHtml(amountText('secondary', main * settings.rate)) + '</span>';
+            } else if (settings.enabled && settings.rate > 0 && displayMode === 'primary' && own === 'secondary') {
+                extra += '<span class="xm-account-extra">≈ ' + escapeHtml(amountText('primary', main / settings.rate)) + '</span>';
+            }
             var negative = main < -0.004;
             return '<article class="xm-account-card">' +
                 '<header><div class="xm-account-title"><strong>' + escapeHtml(method.name) + '</strong>' +

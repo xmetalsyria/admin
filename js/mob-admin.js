@@ -1469,7 +1469,8 @@
                     : 'أدخل نسبة أكبر من صفر';
             } else {
                 exampleMode = (mode === 'decrease' ? 'خصم' : 'زيادة') + ' بنسبة ' + price(percent) + '%';
-                examplePrice = price(1 * (mode === 'increase' ? 1 + percent / 100 : 1 - percent / 100)) + ' $';
+                var exampleAmount = 1 * (mode === 'increase' ? 1 + percent / 100 : 1 - percent / 100);
+                examplePrice = formatCurrencyAmounts(exampleAmount, exampleAmount * currency.exchangeRate, secondaryCurrencyName());
             }
         }
         $('secondSalePriceExample').classList.toggle('is-manual', mode === 'manual');

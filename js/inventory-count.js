@@ -215,6 +215,13 @@
             return '<span dir="auto">' + escapeHtml(primary) + '</span>';
         }
         var secondary = Math.round(summary.capitalPrimary * rate);
+        var displayMode = ['primary', 'secondary', 'both'].indexOf(currencySession.defaultPriceDisplayCurrency) !== -1
+            ? currencySession.defaultPriceDisplayCurrency
+            : 'primary';
+        if (displayMode === 'secondary') {
+            return '<span dir="ltr"><bdi dir="ltr">' + escapeHtml(formatNumber(secondary)) + '</bdi></span>' +
+                '<span dir="auto"> ' + escapeHtml(currencySession.secondaryCurrencyName || 'العملة الثانوية') + '</span>';
+        }
         return '<span dir="auto">' + escapeHtml(primary) + '</span>' +
             '<span class="inventory-count-summary-capital-separator" aria-hidden="true">·</span>' +
             '<span dir="ltr"><bdi dir="ltr">' + escapeHtml(formatNumber(secondary)) +
