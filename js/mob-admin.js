@@ -8294,6 +8294,9 @@
             closeModal('invoiceSaleModal');
             openModal('invoiceDetailsModal');
             await renderInvoicePreview();
+            // Editing an invoice starts from an already-valid draft: the save
+            // button must be usable without touching an unrelated details field.
+            if (editingInvoice) enableModalSaveButton($('saveInvoiceButton'));
         } catch (error) {
             console.error('Unable to prepare sales invoice number:', error);
             setInvoiceError(error && error.message ? error.message : 'تعذر جلب رقم الفاتورة.');
@@ -14021,6 +14024,13 @@
         var available = saleQuantityLimit(selectedItem);
         if (quantity !== null && available !== null && available > 0 && quantity > available) {
             $('saleQuantity').value = available;
+            quantity = available;
+        }
+        // The price field holds the total for the whole quantity, so a quantity
+        // change must carry it along unless the user typed their own total.
+        if (!salePriceManuallyEdited && saleDefaultPrice !== null && saleDefaultPrice !== undefined && quantity !== null && quantity > 0) {
+            setCurrencyAmountInput($('salePrice'), Number((saleDefaultPrice * quantity).toFixed(2)),
+                effectiveCurrencyMode($('saleModal').dataset.saleCurrency));
         }
         updateSalePriceGuide();
     });

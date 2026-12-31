@@ -1,0 +1,40 @@
+const {open,signIn,addCustomer,resetAll}=require('./lib2');
+const {verify}=require('./verify');
+async function closeAll(page){ await page.evaluate(()=>{['customersModal','customerDetailModal','xmPaymentModal','invoiceDetailsModal','invoiceSaleModal','saleModal','historyModal','xmCustomerFormModal','debtsModal'].forEach(id=>{const m=document.getElementById(id); if(m) m.hidden=true;});}); await page.waitForTimeout(400);}
+(async()=>{
+  const {b,s,page,errors}=await open();
+  page.on('dialog',d=>d.accept());
+  await signIn(page,'test@xmetal.com','123456');
+  await resetAll(page);
+  await addCustomer(page,{name:'أبو محمد',phone:'0937000111',address:'بصرى الشام'});
+  await closeAll(page);
+  const cid=(await page.evaluate(()=>window.XMetalCustomers.customers()))[0].id;
+  await page.evaluate(()=>document.querySelector('[data-sell-item="p3"]').click());
+  await page.waitForTimeout(1200);
+  await page.click('#saleCustomerBlock [data-xm-pay-type="debt"]'); await page.waitForTimeout(400);
+  await page.selectOption('#saleCustomerSelect', cid); await page.waitForTimeout(600);
+  await page.fill('#saleQuantity','2'); await page.waitForTimeout(600);
+  const tot=await page.evaluate(()=>({price:document.getElementById('salePrice').value,total:document.getElementById('calculatedTotal').textContent}));
+  console.log('1 QTY2 TOTAL', JSON.stringify(tot));
+  await page.screenshot({path:'shots/c7-quick-debt.png'});
+  await page.click('#saleForm button[type="submit"]'); await page.waitForTimeout(3500);
+  await closeAll(page);
+  let v=await verify(page);
+  console.log('2 SAVED', v.ok, JSON.stringify(v.snapshot.customers[0].summary), JSON.stringify(v.snapshot.totals), JSON.stringify(v.problems));
+  // edit back to qty 1
+  await page.click('#recordsButton'); await page.waitForTimeout(1600);
+  const sid=await page.evaluate(()=>document.querySelector('[data-edit-sale]').getAttribute('data-edit-sale'));
+  await page.click(`[data-edit-sale="${sid}"]`); await page.waitForTimeout(1800);
+  const st=await page.evaluate(()=>({qty:document.getElementById('saleQuantity').value,price:document.getElementById('salePrice').value}));
+  await page.fill('#saleQuantity','1'); await page.waitForTimeout(600);
+  const st2=await page.evaluate(()=>({qty:document.getElementById('saleQuantity').value,price:document.getElementById('salePrice').value,total:document.getElementById('calculatedTotal').textContent}));
+  console.log('3 EDIT QTY', JSON.stringify(st), '->', JSON.stringify(st2));
+  await page.click('#saleForm button[type="submit"]'); await page.waitForTimeout(3500);
+  const err=await page.evaluate(()=>document.getElementById('saleError').textContent);
+  if(err) console.log('EDIT ERROR', err);
+  await closeAll(page);
+  v=await verify(page);
+  console.log('4 AFTER EDIT', v.ok, JSON.stringify(v.snapshot.customers[0].summary), JSON.stringify(v.snapshot.totals), JSON.stringify(v.problems));
+  console.log('ERRORS', errors.slice(0,6));
+  await b.close(); s.close(); process.exit(0);
+})();

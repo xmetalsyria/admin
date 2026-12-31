@@ -77,14 +77,23 @@
         return amount ? money(amount) : '—';
     }
 
+    function formatClock(timestamp) {
+        var parts = new Intl.DateTimeFormat('en-GB', {
+            hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Damascus'
+        }).formatToParts(new Date(num(timestamp)));
+        var hour = '', minute = '', dayPeriod = '';
+        parts.forEach(function (part) {
+            if (part.type === 'hour') hour = part.value;
+            if (part.type === 'minute') minute = part.value;
+            if (part.type === 'dayPeriod') dayPeriod = part.value;
+        });
+        return hour + ':' + minute + ' ' + (/pm/i.test(dayPeriod) ? 'م' : 'ص');
+    }
+
     function formatDate(timestamp) {
         var value = num(timestamp);
         if (!value) return '—';
-        return new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-            timeZone: 'Asia/Damascus'
-        }).format(new Date(value));
+        return formatDay(value) + ' ' + formatClock(value);
     }
 
     function formatDay(timestamp) {
@@ -184,8 +193,11 @@
 
         totals.totalDebt = round2(totals.totalDebt + sign * num(movement.balanceDelta));
         totals.totalPaid = round2(totals.totalPaid + sign * num(movement.paidDelta));
-        if (before <= 0 && summary.balance > 0) totals.debtorsCount += sign;
-        if (before > 0 && summary.balance <= 0) totals.debtorsCount -= sign;
+        // The debtor count always equals the number of customers with a positive
+        // balance, so it follows the balance change itself; `sign` only says
+        // whether a movement is being applied or taken back, and both directions
+        // must move the count the same way the balance moved.
+        totals.debtorsCount += (summary.balance > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
         if (totals.debtorsCount < 0) totals.debtorsCount = 0;
         if (totals.totalDebt < 0) totals.totalDebt = 0;
     }

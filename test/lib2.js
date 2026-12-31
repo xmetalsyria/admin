@@ -3,7 +3,7 @@ const {serve}=require('./serve');
 async function open(viewport){
   const s=await serve(8099);
   const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
-  const page=await (await b.newContext({viewport:viewport||{width:390,height:844},locale:'ar'})).newPage();
+  const page=await (await b.newContext({viewport:viewport||{width:390,height:844},locale:'ar',serviceWorkers:'block'})).newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push('pageerror: '+e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push('console: '+m.text().slice(0,180));});
