@@ -1,0 +1,33 @@
+const {chromium}=require('playwright-core');
+const URL='https://xmetalsyria.github.io/admin/';
+(async()=>{
+  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
+  const page=await b.newPage({viewport:{width:390,height:844}});
+  page.on('dialog',d=>d.accept());
+  await page.goto(URL,{waitUntil:'load'}); await page.waitForTimeout(6000);
+  await page.click('#addProductButton'); await page.waitForTimeout(1000);
+  await page.fill('#adminProductName','بطارية'); await page.fill('#adminPurchasePrice','100');
+  await page.fill('#adminSalePrice','150'); await page.fill('#adminQuantity','20');
+  await page.evaluate(()=>{const m=document.getElementById('locationEditModal'); const btn=[...m.querySelectorAll('button')].find(x=>(x.textContent||'').trim()==='حفظ'); if(btn) btn.click();});
+  await page.waitForTimeout(1800);
+  await page.evaluate(()=>{const w=document.querySelector('.below-cost-confirm-save'); if(w) w.click();});
+  await page.waitForTimeout(1200);
+  await page.evaluate(()=>document.querySelectorAll('.below-cost-warning-global').forEach(n=>n.remove()));
+  const it=(await page.evaluate(()=>[...document.querySelectorAll('[data-sell-item]')].map(x=>x.getAttribute('data-sell-item'))))[0];
+  await page.evaluate(i=>document.querySelector('[data-sell-item="'+i+'"]').click(), it);
+  await page.waitForTimeout(1400);
+  await page.fill('#salePrice','150');
+  await page.click('#saleForm button[type="submit"]'); await page.waitForTimeout(1500);
+  await page.evaluate(()=>{const w=document.querySelector('.below-cost-confirm-save'); if(w) w.click();});
+  await page.waitForTimeout(3500);
+  const sale=await page.evaluate(async()=>{
+    const db=window.xmetalContext.database(); const uid=window.xmetalContext.uid();
+    const s=await db.collection('users').doc(uid).collection('sales').limit(1).get();
+    const d=s.docs[0]; const data=d?d.data():{};
+    const keys=Object.keys(data).filter(k=>/pay|total|amount|curren|method|status|price/i.test(k));
+    const out={}; keys.forEach(k=>out[k]=data[k]);
+    return out;
+  });
+  console.log('SALE', JSON.stringify(sale).slice(0,600));
+  await b.close(); process.exit(0);
+})();

@@ -490,11 +490,17 @@
         } catch (error) {
             state.receiptMovements = state.receiptMovements || [];
         }
-        try {
-            var salesSnapshot = await collection('sales').limit(3000).get();
-            state.receiptSales = salesSnapshot.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data()); });
-        } catch (error) {
-            state.receiptSales = state.receiptSales || [];
+        var context = ctx();
+        if (context && context.sales) {
+            state.receiptSales = context.sales() || [];
+        }
+        if (!state.receiptSales.length) {
+            try {
+                var salesSnapshot = await collection('sales').limit(3000).get();
+                state.receiptSales = salesSnapshot.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data()); });
+            } catch (error) {
+                state.receiptSales = state.receiptSales || [];
+            }
         }
         renderPaymentMethods();
     }
