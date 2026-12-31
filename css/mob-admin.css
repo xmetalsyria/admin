@@ -3575,3 +3575,10 @@ body input[type="number"]::-webkit-outer-spin-button {
 .sale-pay-badge.is-debt { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: var(--danger); }
 .sale-pay-badge.is-partial { background: color-mix(in srgb, var(--warning) 18%, var(--surface)); color: var(--warning); }
 .sale-pay-badge.is-none { background: color-mix(in srgb, var(--line) 45%, var(--surface)); color: var(--muted); }
+
+/* Programmatic focus lands on dialog titles for screen readers; the default
+   outline drew a stray box over the heading (seen on بيانات المستخدم). */
+.modal-dialog-title:focus,
+.modal-dialog-title:focus-visible {
+    outline: none;
+}
