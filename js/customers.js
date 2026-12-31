@@ -1405,25 +1405,32 @@
     // Amounts shown inside the payment form are whole numbers in the secondary
     // currency and two decimals in the primary one, so the user never sees a
     // conversion artefact such as 4999.9999999.
-    function paymentInputAmount(balance, currency, rate) {
-        var value = currency === 'secondary' && rate > 0 ? balance * rate : balance;
+    function paymentInputAmount(balance, currency) {
+        // The stored balance is already in its own currency: never convert it
+        // here, or a ل.س debt would be pre-filled as balance x rate.
+        var value = num(balance);
         return currency === 'secondary' ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
+    }
+
+    // The balance the payment form is working on: the debt of the currency the
+    // form is set to, not the legacy single total.
+    function paymentBalance(customer) {
+        if (!customer) return 0;
+        var summary = normalizeSummary(customer.summary);
+        return summary.byCurrency[paymentFormCurrency()].balance;
     }
 
     function paymentAmountInPrimary() {
         var amount = round2(num(el('xmPaymentAmount').value));
-        var settings = displayCurrency();
-        if (paymentFormCurrency() === 'secondary' && settings.rate > 0) return round2(amount / settings.rate);
         return amount;
     }
 
     function renderQuickAmounts(balance) {
         var quick = el('xmQuickAmounts');
         if (!quick) return;
-        var settings = displayCurrency();
-        var secondary = paymentFormCurrency() === 'secondary' && settings.enabled;
-        var factor = secondary ? settings.rate : 1;
-        var unit = secondary ? settings.name : '$';
+        var currency = paymentFormCurrency();
+        var factor = 1;
+        var unit = currencyUnit(currency);
         if (!(balance > 0)) { quick.innerHTML = ''; return; }
         quick.innerHTML =
             '<button type="button" data-xm-amount="' + round2(balance * factor) + '">كامل الدين (' + numberText(round2(balance * factor)) + ' ' + escapeHtml(unit) + ')</button>' +
@@ -1433,7 +1440,7 @@
         if (hint) {
             hint.hidden = !state.settleRemainder;
             hint.textContent = state.settleRemainder
-                ? 'سيُقفل الدين بالكامل (' + numberText(balance) + ' $) مهما كانت العملة، ويُسجَّل فرق التقريب.'
+                ? 'سيُقفل الدين بالكامل (' + numberText(balance) + ' ' + escapeHtml(currencyUnit(paymentFormCurrency())) + ') ويُسجَّل فرق التقريب.'
                 : '';
         }
     }
@@ -1449,7 +1456,7 @@
         if (label) label.textContent = current === 'secondary' ? settings.name : '$';
         var customerId = el('xmPaymentForm') ? el('xmPaymentForm').dataset.customerId : '';
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
-        if (customer) renderQuickAmounts(normalizeSummary(customer.summary).balance);
+        if (customer) renderQuickAmounts(paymentBalance(customer));
     }
 
     function openPayment(customerId) {
@@ -1477,7 +1484,7 @@
         renderPaymentForm();
         var openingBalance = summary.byCurrency[state.paymentCurrency].balance;
         el('xmPaymentAmount').value = openingBalance > 0
-            ? paymentInputAmount(openingBalance, state.paymentCurrency, settings.rate) : '';
+            ? paymentInputAmount(openingBalance, state.paymentCurrency) : '';
         openModal('xmPaymentModal');
         window.setTimeout(function () { el('xmPaymentAmount').focus(); }, 60);
     }
@@ -1875,7 +1882,7 @@
                 state.settleRemainder = false;
                 var cid = el('xmPaymentForm').dataset.customerId;
                 var row = state.customers.find(function (entry) { return entry.id === cid; });
-                if (row) renderQuickAmounts(normalizeSummary(row.summary).balance);
+                if (row) renderQuickAmounts(paymentBalance(row));
             });
         }
 
@@ -1888,9 +1895,9 @@
                 var customer = state.customers.find(function (entry) { return entry.id === customerId; });
                 renderPaymentForm();
                 if (customer) {
-                    var balance = normalizeSummary(customer.summary).balance;
+                    var balance = paymentBalance(customer);
                     el('xmPaymentAmount').value = balance > 0
-                        ? paymentInputAmount(balance, paymentFormCurrency(), settings.rate) : '';
+                        ? paymentInputAmount(balance, paymentFormCurrency()) : '';
                 }
             });
         }
@@ -1903,8 +1910,8 @@
                 var customer = state.customers.find(function (entry) { return entry.id === customerId; });
                 var settings = displayCurrency();
                 if (customer) {
-                    var balance = normalizeSummary(customer.summary).balance;
-                    el('xmPaymentAmount').value = paymentInputAmount(balance, paymentFormCurrency(), settings.rate);
+                    var balance = paymentBalance(customer);
+                    el('xmPaymentAmount').value = paymentInputAmount(balance, paymentFormCurrency());
                     renderQuickAmounts(balance);
                 }
                 return;
@@ -1915,7 +1922,7 @@
                 el('xmPaymentAmount').value = button.getAttribute('data-xm-amount');
                 var cid = el('xmPaymentForm').dataset.customerId;
                 var row = state.customers.find(function (entry) { return entry.id === cid; });
-                if (row) renderQuickAmounts(normalizeSummary(row.summary).balance);
+                if (row) renderQuickAmounts(paymentBalance(row));
             }
         });
 
