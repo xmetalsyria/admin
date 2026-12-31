@@ -218,6 +218,9 @@
         var displayMode = ['primary', 'secondary', 'both'].indexOf(currencySession.defaultPriceDisplayCurrency) !== -1
             ? currencySession.defaultPriceDisplayCurrency
             : 'primary';
+        if (displayMode === 'primary') {
+            return '<span dir="auto">' + escapeHtml(primary) + '</span>';
+        }
         if (displayMode === 'secondary') {
             return '<span dir="ltr"><bdi dir="ltr">' + escapeHtml(formatNumber(secondary)) + '</bdi></span>' +
                 '<span dir="auto"> ' + escapeHtml(currencySession.secondaryCurrencyName || 'العملة الثانوية') + '</span>';
