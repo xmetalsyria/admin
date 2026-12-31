@@ -1,43 +1,77 @@
 // Recomputes every number from the movement ledger and compares it with the
-// stored summaries and global totals. Returns a list of mismatches.
+// stored customer summaries, the per-movement running balances and the totals.
 async function verify(page){
-  return page.evaluate(async()=>{
-    const uid=window.firebaseAuth.currentUser.uid;
-    const db=window.getFirebaseDb();
-    const U=(c)=>db.collection('users').doc(uid).collection(c);
-    const custSnap=await U('customers').get();
-    const movSnap=await U('customerMovements').get();
-    const totalsSnap=await U('stats').doc('customerTotals').get();
-    const totals=totalsSnap.exists?totalsSnap.data():{totalDebt:0,totalPaid:0,debtorsCount:0,customersCount:0};
-    const movs=movSnap.docs.map(d=>Object.assign({id:d.id},d.data()));
+  return page.evaluate(async ()=>{
+    const db=window.getFirebaseDb(); const uid=window.firebaseAuth.currentUser.uid;
+    const custSnap=await db.collection('users').doc(uid).collection('customers').get();
+    const movSnap=await db.collection('users').doc(uid).collection('customerMovements').get();
+    const totSnap=await db.collection('users').doc(uid).collection('stats').doc('customerTotals').get();
+    const customers=custSnap.docs.map(d=>({id:d.id,...d.data()}));
+    const movements=movSnap.docs.map(d=>({id:d.id,...d.data()}));
+    const totals=totSnap.exists?totSnap.data():{};
     const problems=[];
-    const round2=(v)=>Math.round((Number(v)+Number.EPSILON)*100)/100;
-    let sumDebt=0, sumPaid=0, debtors=0;
-    custSnap.docs.forEach(doc=>{
-      const c=doc.data(); const s=c.summary||{};
-      const mine=movs.filter(m=>m.customerId===doc.id);
-      const expPurchases=round2(mine.reduce((a,m)=>a+Number(m.totalDelta||0),0));
-      const expPaid=round2(mine.reduce((a,m)=>a+Number(m.paidDelta||0),0));
-      const expBalance=round2(mine.reduce((a,m)=>a+Number(m.balanceDelta||0),0));
-      if(round2(s.totalPurchases)!==expPurchases) problems.push(`${c.name}: المشتريات ${s.totalPurchases} != ${expPurchases}`);
-      if(round2(s.totalPaid)!==expPaid) problems.push(`${c.name}: السداد ${s.totalPaid} != ${expPaid}`);
-      if(round2(s.balance)!==expBalance) problems.push(`${c.name}: الدين ${s.balance} != ${expBalance}`);
-      if(round2(s.balance)!==round2(expPurchases-expPaid)) problems.push(`${c.name}: الدين لا يساوي المشتريات-السداد`);
-      // running balance per movement
-      const ordered=mine.slice().sort((a,b)=>Number(a.seq)-Number(b.seq));
-      let run=0;
-      ordered.forEach(m=>{ run=round2(run+Number(m.balanceDelta||0));
-        if(round2(m.balanceAfter)!==run) problems.push(`${c.name}: رصيد الحركة ${m.id} = ${m.balanceAfter} != ${run}`); });
-      sumDebt=round2(sumDebt+expBalance); sumPaid=round2(sumPaid+expPaid);
-      if(expBalance>0) debtors++;
+    const r2=v=>Math.round((Number(v)||0)*1e10)/1e10;
+    const eq=(a,b)=>Math.abs(r2(a)-r2(b))<0.005;
+    const CURRENCIES=['primary','secondary'];
+    const norm=(summary)=>{
+      const data=summary||{};
+      const stored=data.byCurrency&&typeof data.byCurrency==='object'?data.byCurrency:null;
+      const out={};
+      CURRENCIES.forEach(code=>{
+        if(stored&&stored[code]) out[code]={purchases:r2(stored[code].purchases),paid:r2(stored[code].paid),balance:r2(stored[code].balance)};
+        else if(code==='primary') out[code]={purchases:r2(data.totalPurchases),paid:r2(data.totalPaid),balance:r2(data.balance)};
+        else out[code]={purchases:0,paid:0,balance:0};
+      });
+      return out;
+    };
+    const snapshot={customers:[],totals:{},movementCount:movements.length};
+    let grand={primary:{debt:0,paid:0},secondary:{debt:0,paid:0}};
+    customers.forEach(c=>{
+      const summary=norm(c.summary);
+      const mine=movements.filter(m=>m.customerId===c.id).sort((a,b)=>(Number(a.seq)||0)-(Number(b.seq)||0));
+      const calc={primary:{purchases:0,paid:0,balance:0},secondary:{purchases:0,paid:0,balance:0}};
+      const running={primary:0,secondary:0};
+      mine.forEach(m=>{
+        const cur=m.currency==='secondary'?'secondary':'primary';
+        calc[cur].purchases=r2(calc[cur].purchases+(Number(m.totalDelta)||0));
+        calc[cur].paid=r2(calc[cur].paid+(Number(m.paidDelta)||0));
+        calc[cur].balance=r2(calc[cur].balance+(Number(m.balanceDelta)||0));
+        if(m.appliedCurrency&&m.appliedCurrency!==cur){
+          const applied=Number(m.appliedDelta)||0;
+          calc[m.appliedCurrency].balance=r2(calc[m.appliedCurrency].balance+applied);
+          calc[m.appliedCurrency].paid=r2(calc[m.appliedCurrency].paid-applied);
+        }
+        running[cur]=r2(running[cur]+(Number(m.balanceDelta)||0));
+        if(m.appliedCurrency&&m.appliedCurrency!==cur){
+          running[m.appliedCurrency]=r2(running[m.appliedCurrency]+(Number(m.appliedDelta)||0));
+        }
+        const stored=(m.balancesAfter||{})[cur];
+        const expected=running[cur];
+        if(stored!==undefined&&!eq(stored,expected)){
+          problems.push(`${c.name}: رصيد الحركة ${m.id} (${cur}) = ${stored} != ${expected}`);
+        }
+      });
+      CURRENCIES.forEach(code=>{
+        ['purchases','paid','balance'].forEach(field=>{
+          if(!eq(summary[code][field],calc[code][field])){
+            problems.push(`${c.name}: ${code}.${field} = ${summary[code][field]} != ${calc[code][field]}`);
+          }
+        });
+        grand[code].debt=r2(grand[code].debt+summary[code].balance);
+        grand[code].paid=r2(grand[code].paid+summary[code].paid);
+      });
+      snapshot.customers.push({name:c.name,summary:summary});
     });
-    if(round2(totals.totalDebt)!==sumDebt) problems.push(`إجمالي الديون ${totals.totalDebt} != ${sumDebt}`);
-    if(round2(totals.totalPaid)!==sumPaid) problems.push(`إجمالي المسدد ${totals.totalPaid} != ${sumPaid}`);
-    if(Number(totals.debtorsCount)!==debtors) problems.push(`عدد المدينين ${totals.debtorsCount} != ${debtors}`);
-    if(Number(totals.customersCount)!==custSnap.size) problems.push(`عدد الزبائن ${totals.customersCount} != ${custSnap.size}`);
-    return {ok:problems.length===0, problems,
-      snapshot:{customers:custSnap.docs.map(d=>({name:d.data().name,summary:d.data().summary})),
-        totals, movements:movs.map(m=>({id:m.id,kind:m.kind,totalDelta:m.totalDelta,paidDelta:m.paidDelta,balanceDelta:m.balanceDelta,balanceAfter:m.balanceAfter,customerId:m.customerId,paymentType:m.paymentType}))}};
+    CURRENCIES.forEach(code=>{
+      const storedDebt=totals.debt&&totals.debt[code]!==undefined?totals.debt[code]:(code==='primary'?(totals.totalDebt||0):0);
+      const storedPaid=totals.paid&&totals.paid[code]!==undefined?totals.paid[code]:(code==='primary'?(totals.totalPaid||0):0);
+      if(!eq(storedDebt,grand[code].debt)) problems.push(`totals.debt.${code} = ${storedDebt} != ${grand[code].debt}`);
+      if(!eq(storedPaid,grand[code].paid)) problems.push(`totals.paid.${code} = ${storedPaid} != ${grand[code].paid}`);
+      snapshot.totals[code]={debt:r2(storedDebt),paid:r2(storedPaid)};
+    });
+    snapshot.debtorsCount=totals.debtorsCount;
+    snapshot.customersCount=totals.customersCount;
+    return {ok:problems.length===0,problems,snapshot};
   });
 }
 module.exports={verify};

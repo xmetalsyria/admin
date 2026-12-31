@@ -1,0 +1,21 @@
+const {open,signIn,ensureCustomersModal}=require('./lib2');
+(async()=>{
+  const {b,page,errors}=await open({width:390,height:844},'https://xmetalsyria.github.io/admin/');
+  page.on('dialog',d=>d.accept());
+  await signIn(page,'test@xmetal.com','123456');
+  const cid=await page.evaluate(()=>window.XMetalCustomers.customers()[0].id);
+  await page.evaluate(()=>document.querySelector('[data-sell-item="p1"]').click());
+  await page.waitForTimeout(1300);
+  await page.click('#saleCustomerBlock [data-xm-pay-type="partial"]'); await page.waitForTimeout(400);
+  await page.selectOption('#saleCustomerSelect', cid); await page.waitForTimeout(500);
+  await page.fill('#salePartialAmount','10'); await page.waitForTimeout(400);
+  await page.click('#saleForm button[type="submit"]'); await page.waitForTimeout(4000);
+  await page.evaluate(()=>{const m=document.getElementById('saleModal'); if(m) m.hidden=true;});
+  await ensureCustomersModal(page); await page.waitForTimeout(600);
+  await page.click(`#xmCustomerCards [data-customer="${cid}"]`); await page.waitForTimeout(1500);
+  const rows=await page.evaluate(()=>[...document.querySelectorAll('#xmLedger .xm-ledger-row')].slice(0,3).map(r=>r.textContent.replace(/\s+/g,' ').trim().slice(0,80)));
+  console.log('LEDGER', JSON.stringify(rows));
+  await page.screenshot({path:'shots/live-partial-label.png'});
+  console.log('ERRORS', errors.slice(0,3));
+  await b.close(); process.exit(0);
+})();

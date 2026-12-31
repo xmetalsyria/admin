@@ -15,6 +15,8 @@
     var CUSTOMERS = 'customers';
     var MOVEMENTS = 'customerMovements';
     var TOTALS_DOC = 'customerTotals';
+    var CURRENCIES = ['primary', 'secondary'];
+    var CURRENCY_LABELS = { primary: '$', secondary: 'ل.س' };
     var METHODS = 'paymentMethods';
     var DEFAULT_METHOD_ID = 'cash';
     var DEFAULT_METHOD_NAME = 'نقدي';
@@ -23,7 +25,14 @@
     var state = {
         ready: false,
         customers: [],
-        totals: { totalDebt: 0, totalPaid: 0, debtorsCount: 0, customersCount: 0 },
+        totals: {
+            debt: { primary: 0, secondary: 0 },
+            paid: { primary: 0, secondary: 0 },
+            totalDebt: 0,
+            totalPaid: 0,
+            debtorsCount: 0,
+            customersCount: 0
+        },
         search: '',
         openCustomerId: '',
         ledger: [],
@@ -203,12 +212,43 @@
         };
     }
 
+    // Every customer keeps an independent set of numbers per currency: purchases,
+    // settled amount and outstanding balance. Old records that only carry the flat
+    // primary-currency fields are read as primary-currency buckets, so existing
+    // debts stay valid without a migration.
+    function emptyBucket() {
+        return { purchases: 0, paid: 0, balance: 0 };
+    }
+
+    function normalizeBucket(row) {
+        var data = row && typeof row === 'object' ? row : {};
+        return {
+            purchases: round2(data.purchases),
+            paid: round2(data.paid),
+            balance: round2(data.balance)
+        };
+    }
+
     function normalizeSummary(summary) {
         var data = summary && typeof summary === 'object' ? summary : {};
+        var stored = data.byCurrency && typeof data.byCurrency === 'object' ? data.byCurrency : null;
+        var byCurrency = {};
+        CURRENCIES.forEach(function (code) {
+            if (stored && stored[code]) byCurrency[code] = normalizeBucket(stored[code]);
+            else if (code === 'primary') {
+                byCurrency.primary = {
+                    purchases: round2(data.totalPurchases),
+                    paid: round2(data.totalPaid),
+                    balance: round2(data.balance)
+                };
+            } else byCurrency.secondary = emptyBucket();
+        });
         return {
-            totalPurchases: round2(data.totalPurchases),
-            totalPaid: round2(data.totalPaid),
-            balance: round2(data.balance),
+            byCurrency: byCurrency,
+            // flat primary-currency mirrors, kept for older screens and records
+            totalPurchases: byCurrency.primary.purchases,
+            totalPaid: byCurrency.primary.paid,
+            balance: byCurrency.primary.balance,
             oldestDebtAt: num(data.oldestDebtAt),
             lastMovementAt: num(data.lastMovementAt),
             movementsCount: Math.max(0, Math.floor(num(data.movementsCount))),
@@ -216,11 +256,49 @@
         };
     }
 
+    // Currencies that have any activity for this customer.
+    function activeCurrencies(summary) {
+        return CURRENCIES.filter(function (code) {
+            var row = summary.byCurrency[code] || emptyBucket();
+            return Math.abs(row.purchases) > 0.004 || Math.abs(row.paid) > 0.004 || Math.abs(row.balance) > 0.004;
+        });
+    }
+
+    function currencyLinesHtml(summary, field, extraClass) {
+        var codes = activeCurrencies(summary);
+        if (!codes.length) codes = ['primary'];
+        return codes.map(function (code, index) {
+            var value = summary.byCurrency[code][field];
+            var cls = (extraClass ? extraClass : '') + (index > 0 ? ' is-secondary-line' : '');
+            return '<span class="' + cls.trim() + '">' + escapeHtml(amountIn(code, value)) + '</span>';
+        }).join('');
+    }
+
+    function summaryDebt(summary) {
+        return round2(normalizeBucket(summary.byCurrency.primary).balance + normalizeBucket(summary.byCurrency.secondary).balance * 0);
+    }
+
+    function hasAnyDebt(summary) {
+        return normalizeSummary(summary).byCurrency.primary.balance > 0.004 ||
+            normalizeSummary(summary).byCurrency.secondary.balance > 0.004;
+    }
+
     function normalizeTotals(totals) {
         var data = totals && typeof totals === 'object' ? totals : {};
+        var storedDebt = data.debt && typeof data.debt === 'object' ? data.debt : null;
+        var storedPaid = data.paid && typeof data.paid === 'object' ? data.paid : null;
         return {
-            totalDebt: round2(data.totalDebt),
-            totalPaid: round2(data.totalPaid),
+            debt: {
+                primary: round2(storedDebt ? storedDebt.primary : data.totalDebt),
+                secondary: round2(storedDebt ? storedDebt.secondary : 0)
+            },
+            paid: {
+                primary: round2(storedPaid ? storedPaid.primary : data.totalPaid),
+                secondary: round2(storedPaid ? storedPaid.secondary : 0)
+            },
+            // flat mirrors of the primary currency
+            totalDebt: round2(storedDebt ? storedDebt.primary : data.totalDebt),
+            totalPaid: round2(storedPaid ? storedPaid.primary : data.totalPaid),
             debtorsCount: Math.max(0, Math.floor(num(data.debtorsCount))),
             customersCount: Math.max(0, Math.floor(num(data.customersCount)))
         };
@@ -322,29 +400,52 @@
 
     // Applies one movement to a customer summary and to the global totals.
     // sign = 1 applies it, sign = -1 takes it back (used when replacing or removing).
-    function applyToSummary(summary, totals, movement, sign) {
-        var before = summary.balance;
-        summary.totalPurchases = round2(summary.totalPurchases + sign * num(movement.totalDelta));
-        summary.totalPaid = round2(summary.totalPaid + sign * num(movement.paidDelta));
-        summary.balance = round2(summary.balance + sign * num(movement.balanceDelta));
-        summary.movementsCount = Math.max(0, summary.movementsCount + sign);
-        summary.lastMovementAt = Math.max(summary.lastMovementAt, num(movement.timestamp));
+    function movementCurrency(movement) {
+        return movement && movement.currency === 'secondary' ? 'secondary' : 'primary';
+    }
 
-        if (summary.balance > 0 && !summary.oldestDebtAt) summary.oldestDebtAt = num(movement.timestamp);
-        if (summary.balance <= 0) {
-            summary.balance = summary.balance < 0 ? summary.balance : 0;
-            summary.oldestDebtAt = 0;
+    function applyToSummary(summary, totals, movement, sign) {
+        var currency = movementCurrency(movement);
+        var wasDebtor = hasAnyDebt(summary);
+        var row = summary.byCurrency[currency] || (summary.byCurrency[currency] = emptyBucket());
+        row.purchases = round2(row.purchases + sign * num(movement.totalDelta));
+        row.paid = round2(row.paid + sign * num(movement.paidDelta));
+        row.balance = round2(row.balance + sign * num(movement.balanceDelta));
+        if (row.balance < 0 && Math.abs(row.balance) < 0.005) row.balance = 0;
+
+        // A payment in one currency can settle a debt kept in the other one; the
+        // debt currency is reduced by the converted amount and its settled total
+        // grows by the same value.
+        var applied = movement.appliedCurrency;
+        if (applied && CURRENCIES.indexOf(applied) !== -1 && applied !== currency) {
+            var target = summary.byCurrency[applied] || (summary.byCurrency[applied] = emptyBucket());
+            var appliedDelta = num(movement.appliedDelta);
+            target.balance = round2(target.balance + sign * appliedDelta);
+            target.paid = round2(target.paid - sign * appliedDelta);
+            if (target.balance < 0 && Math.abs(target.balance) < 0.005) target.balance = 0;
         }
 
-        totals.totalDebt = round2(totals.totalDebt + sign * num(movement.balanceDelta));
-        totals.totalPaid = round2(totals.totalPaid + sign * num(movement.paidDelta));
-        // The debtor count always equals the number of customers with a positive
-        // balance, so it follows the balance change itself; `sign` only says
-        // whether a movement is being applied or taken back, and both directions
-        // must move the count the same way the balance moved.
-        totals.debtorsCount += (summary.balance > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
+        summary.movementsCount = Math.max(0, summary.movementsCount + sign);
+        summary.lastMovementAt = Math.max(summary.lastMovementAt, num(movement.timestamp));
+        summary.totalPurchases = summary.byCurrency.primary.purchases;
+        summary.totalPaid = summary.byCurrency.primary.paid;
+        summary.balance = summary.byCurrency.primary.balance;
+
+        if (hasAnyDebt(summary) && !summary.oldestDebtAt) summary.oldestDebtAt = num(movement.timestamp);
+        if (!hasAnyDebt(summary)) summary.oldestDebtAt = 0;
+
+        CURRENCIES.forEach(function (code) {
+            totals.debt[code] = round2(totals.debt[code] + sign * (code === currency ? num(movement.balanceDelta) : 0) +
+                (applied === code ? sign * num(movement.appliedDelta) : 0));
+            totals.paid[code] = round2(totals.paid[code] + sign * (code === currency ? num(movement.paidDelta) : 0) -
+                (applied === code ? sign * num(movement.appliedDelta) : 0));
+            if (totals.debt[code] < 0 && Math.abs(totals.debt[code]) < 0.005) totals.debt[code] = 0;
+        });
+        totals.totalDebt = totals.debt.primary;
+        totals.totalPaid = totals.paid.primary;
+        var isDebtor = hasAnyDebt(summary);
+        totals.debtorsCount += (isDebtor ? 1 : 0) - (wasDebtor ? 1 : 0);
         if (totals.debtorsCount < 0) totals.debtorsCount = 0;
-        if (totals.totalDebt < 0) totals.totalDebt = 0;
     }
 
     async function getMovement(id) {
@@ -377,7 +478,11 @@
                 var now = Date.now();
                 var record = Object.assign({}, movement, {
                     seq: existing ? num(existing.seq) : summary.nextSeq,
-                    balanceAfter: summary.balance,
+                    balanceAfter: summary.byCurrency.primary.balance,
+                    balancesAfter: {
+                        primary: summary.byCurrency.primary.balance,
+                        secondary: summary.byCurrency.secondary.balance
+                    },
                     exchangeRate: movement.exchangeRate !== undefined ? movement.exchangeRate : context.exchangeRate,
                     secondaryName: movement.secondaryName !== undefined ? movement.secondaryName : context.secondaryName,
                     secondaryEnabled: movement.secondaryEnabled !== undefined ? movement.secondaryEnabled : context.enabled,
@@ -474,24 +579,20 @@
     // A sale can be paid in full, left on credit, or paid in part. The debt always
     // stays in the primary currency; a part payment in the secondary currency is
     // converted with the rate that is in force at the moment of the sale.
-    function paymentSplit(prefix, paymentType, total) {
-        var settings = displayCurrency();
+    // A sale keeps its own currency: nothing is converted for storage. A part
+    // payment is taken in that same currency.
+    function paymentSplit(prefix, paymentType, total, saleCurrency) {
         var selection = state.selection[prefix] || {};
-        var currency = selection.currency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
         var entered = round2(num(selection.paidAmount));
         var paid = paymentType === 'debt' ? 0 : total;
         if (paymentType === 'partial') {
-            paid = currency === 'secondary' && settings.rate > 0 ? round2(entered / settings.rate) : entered;
+            paid = Math.min(roundAmount(saleCurrency, entered), total);
             if (!(paid > 0)) paid = 0;
-            if (paid > total) paid = total;
         }
         var methodId = paymentType === 'partial' ? (selection.methodId || defaultPaymentMethodId()) : '';
         return {
-            paid: round2(paid),
-            currency: currency,
-            amount: currency === 'secondary' ? entered : round2(paid),
-            rate: currency === 'secondary' ? settings.rate : null,
-            currencyName: currency === 'secondary' ? settings.name : '',
+            paid: paid,
+            currency: saleCurrency,
             methodId: methodId,
             methodName: methodId ? paymentMethodName(methodId) : ''
         };
@@ -511,8 +612,13 @@
             if (existing) await removeMovement(movementId);
             return;
         }
-        var total = round2(num(invoice.totalAmount));
-        var split = paymentSplit('invoice', paymentType, total);
+        var saleCurrency = invoice.saleCurrency === 'secondary' ? 'secondary' : 'primary';
+        var saleRate = num(invoice.exchangeRateAtSale) || displayCurrency().rate || 0;
+        var totalPrimary = round2(num(invoice.totalAmount));
+        var total = saleCurrency === 'secondary'
+            ? roundAmount('secondary', totalPrimary * saleRate)
+            : roundAmount('primary', totalPrimary);
+        var split = paymentSplit('invoice', paymentType, total, saleCurrency);
         await applyMovement({
             id: movementId,
             customerId: customerId,
@@ -531,10 +637,10 @@
             paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
             paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
             paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
-            saleCurrency: invoice.saleCurrency || 'primary',
-            saleExchangeRate: num(invoice.exchangeRateAtSale) || null,
-            saleTotalOriginal: invoice.saleCurrency === 'secondary' && num(invoice.exchangeRateAtSale)
-                ? round2(total * num(invoice.exchangeRateAtSale)) : null,
+            currency: saleCurrency,
+            saleCurrency: saleCurrency,
+            saleExchangeRate: saleRate || null,
+            saleTotalOriginal: saleCurrency === 'secondary' ? total : null,
             note: invoice.invoiceNote || '',
             timestamp: num(invoice.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
@@ -555,8 +661,13 @@
             if (existing) await removeMovement(movementId);
             return;
         }
-        var total = round2(num(sale.totalAmount));
-        var split = paymentSplit('sale', paymentType, total);
+        var saleCurrency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
+        var saleRate = num(sale.exchangeRateAtSale) || displayCurrency().rate || 0;
+        var totalPrimary = round2(num(sale.totalAmount));
+        var total = saleCurrency === 'secondary'
+            ? roundAmount('secondary', totalPrimary * saleRate)
+            : roundAmount('primary', totalPrimary);
+        var split = paymentSplit('sale', paymentType, total, saleCurrency);
         await applyMovement({
             id: movementId,
             customerId: customerId,
@@ -580,10 +691,10 @@
             paymentAmount: paymentType === 'partial' ? split.amount : split.paid,
             paymentExchangeRate: paymentType === 'partial' ? split.rate : null,
             paymentCurrencyName: paymentType === 'partial' ? split.currencyName : '',
-            saleCurrency: sale.saleCurrency || 'primary',
-            saleExchangeRate: num(sale.exchangeRateAtSale) || null,
-            saleTotalOriginal: sale.saleCurrency === 'secondary' && num(sale.exchangeRateAtSale)
-                ? round2(total * num(sale.exchangeRateAtSale)) : null,
+            currency: saleCurrency,
+            saleCurrency: saleCurrency,
+            saleExchangeRate: saleRate || null,
+            saleTotalOriginal: saleCurrency === 'secondary' ? total : null,
             note: sale.note || '',
             timestamp: num(sale.timestamp) || Date.now(),
             createdAt: existing ? num(existing.createdAt) || Date.now() : Date.now()
@@ -624,69 +735,118 @@
         return reverseSaleMovement(sale && sale.saleId, Date.now());
     }
 
+    // ل.س is stored as whole numbers, $ with two decimals.
+    function roundAmount(currency, value) {
+        return currency === 'secondary'
+            ? Math.round(num(value))
+            : Math.round(num(value) * 100) / 100;
+    }
+
+    function amountIn(currency, value) {
+        var amount = round2(value);
+        var text = currency === 'secondary'
+            ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(amount))
+            : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Math.round(amount * 100) / 100);
+        return text + ' ' + currencyUnit(currency);
+    }
+
+    function currencyUnit(currency) {
+        var settings = displayCurrency();
+        return currency === 'secondary' ? (settings.name || 'ل.س') : '$';
+    }
+
     async function recordPayment(customerId, amount, note, timestamp, options) {
         var opts = options || {};
         var settings = displayCurrency();
         var currency = opts.currency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
         var entered = round2(amount);
-        var value = currency === 'secondary' ? round2(entered / settings.rate) : entered;
         if (!customerId) throw new Error('اختر الزبون أولًا.');
-        if (!(value > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
+        if (!(entered > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
-        var balance = customer ? normalizeSummary(customer.summary).balance : 0;
-        var settlementDifference = 0;
-        if (opts.closeRemainder) {
-            // Closing the debt exactly: the paid value becomes the whole remaining
-            // balance and the conversion difference is recorded with the payment.
-            if (!(balance > 0)) throw new Error('لا يوجد دين متبقٍ على هذا الزبون.');
-            settlementDifference = round2(balance - value);
-            value = balance;
-        } else if (customer && value > balance + 0.005) {
-            throw new Error('المبلغ أكبر من الدين المتبقي على هذا الزبون.');
+        if (!customer) throw new Error('الزبون غير موجود.');
+        var summary = normalizeSummary(customer.summary);
+        var other = currency === 'primary' ? 'secondary' : 'primary';
+        var ownBalance = summary.byCurrency[currency].balance;
+        var otherBalance = summary.byCurrency[other].balance;
+
+        var movement = {
+            id: newId('pay_'),
+            customerId: customerId,
+            kind: 'payment',
+            currency: currency,
+            totalDelta: 0,
+            paidDelta: 0,
+            balanceDelta: 0,
+            paymentType: 'payment',
+            settlementDifference: 0,
+            closesBalance: false
+        };
+
+        if (ownBalance > 0.004) {
+            var value = entered;
+            if (opts.closeRemainder) {
+                movement.settlementDifference = round2(ownBalance - value);
+                value = ownBalance;
+            } else if (value > ownBalance + 0.005) {
+                throw new Error('المبلغ أكبر من الدين المتبقي بهذه العملة.');
+            }
+            value = roundAmount(currency, value);
+            movement.paidDelta = value;
+            movement.balanceDelta = -value;
+            movement.closesBalance = Boolean(opts.closeRemainder);
+        } else if (otherBalance > 0.004) {
+            var rate = settings.rate;
+            if (!(rate > 0)) throw new Error('سعر الصرف غير محدد.');
+            var converted = currency === 'primary'
+                ? roundAmount(other, entered * rate)
+                : roundAmount(other, entered / rate);
+            if (converted > otherBalance + 0.005 && !opts.closeRemainder) {
+                throw new Error('هذا المبلغ يعادل أكثر من الدين المتبقي (' + amountIn(other, otherBalance) + ').');
+            }
+            var applied = Math.min(converted, otherBalance);
+            movement.receivedAmount = roundAmount(currency, entered);
+            movement.receivedCurrency = currency;
+            movement.appliedCurrency = other;
+            movement.appliedDelta = -applied;
+            movement.exchangeRate = rate;
+            movement.closesBalance = Boolean(opts.closeRemainder) || converted >= otherBalance - 0.005;
+            movement.settlementDifference = round2(otherBalance - applied);
+        } else {
+            throw new Error('لا يوجد دين على هذا الزبون.');
         }
+
         var methodId = opts.methodId || defaultPaymentMethodId();
         var methodLabel = paymentMethodName(methodId);
         var context = ctx();
+        var logAmount = movement.appliedCurrency
+            ? 'سداد ' + amountIn(movement.receivedCurrency, movement.receivedAmount) + ' = ' + amountIn(movement.appliedCurrency, Math.abs(movement.appliedDelta))
+            : amountIn(currency, movement.paidDelta);
         if (context && context.recordActivity) {
-            var amountTextForLog = currency === 'secondary'
-                ? numberText(entered) + ' ' + settings.name + ' (' + smallAmountText(value) + ' $)'
-                : smallAmountText(value) + ' $';
-            var logDetails = 'سداد من الزبون «' + (customer ? customer.name : '') + '» بطريقة «' + methodLabel + '» — ' + amountTextForLog +
+            var logDetails = 'سداد من الزبون «' + customer.name + '» بطريقة «' + methodLabel + '» — ' + logAmount +
                 (opts.closeRemainder ? ' (إقفال كامل المتبقي)' : '');
             try {
                 await context.recordActivity('created', 'customerPayment', customerId, logDetails, null, {
                     customerId: customerId,
                     methodId: methodId,
                     methodName: methodLabel,
-                    amountPrimary: value,
                     currency: currency,
-                    amountEntered: entered,
-                    exchangeRate: currency === 'secondary' ? settings.rate : null
+                    amount: movement.paidDelta || movement.receivedAmount,
+                    appliedCurrency: movement.appliedCurrency || currency,
+                    appliedAmount: movement.appliedDelta ? Math.abs(movement.appliedDelta) : movement.paidDelta,
+                    exchangeRate: movement.exchangeRate || null
                 });
             } catch (logError) {
                 console.error('Payment saved but the operations log entry failed:', logError);
             }
         }
-        await applyMovement({
-            id: newId('pay_'),
-            customerId: customerId,
-            kind: 'payment',
-            totalDelta: 0,
-            paidDelta: value,
-            balanceDelta: -value,
-            paymentType: 'payment',
+
+        await applyMovement(Object.assign(movement, {
             methodId: methodId,
-            methodName: paymentMethodName(methodId),
-            paymentCurrency: currency,
-            paymentAmount: currency === 'secondary' ? entered : value,
-            paymentExchangeRate: currency === 'secondary' ? settings.rate : null,
-            paymentCurrencyName: currency === 'secondary' ? settings.name : '',
-            settlementDifference: settlementDifference,
-            closesBalance: Boolean(opts.closeRemainder),
+            methodName: methodLabel,
             note: String(note || '').trim(),
             timestamp: num(timestamp) || Date.now(),
             createdAt: Date.now()
-        });
+        }));
     }
 
     // ------------------------------------------------------------ customer CRUD
@@ -726,7 +886,7 @@
         var customer = state.customers.find(function (entry) { return entry.id === id; });
         if (!customer) throw new Error('الزبون غير موجود.');
         var summary = normalizeSummary(customer.summary);
-        if (summary.balance > 0.004) {
+        if (hasAnyDebt(summary)) {
             throw new Error('لا يمكن حذف زبون عليه دين قائم. سدّد الدين أولًا.');
         }
         var db = database();
@@ -952,8 +1112,14 @@
         var stats = el('xmCustomerStats');
         if (stats) {
             stats.innerHTML = [
-                '<div class="xm-stat"><span>إجمالي الديون</span><strong class="is-debt">' + amountHtml(state.totals.totalDebt) + '</strong></div>',
-                '<div class="xm-stat"><span>المسدَّد</span><strong class="is-paid">' + amountHtml(state.totals.totalPaid) + '</strong></div>',
+                '<div class="xm-stat"><span>إجمالي الديون</span><strong class="is-debt">' +
+                    CURRENCIES.filter(function (code) { return state.totals.debt[code] > 0.004; })
+                        .map(function (code) { return '<span>' + escapeHtml(amountIn(code, state.totals.debt[code])) + '</span>'; }).join('') +
+                    (state.totals.debt.primary > 0.004 || state.totals.debt.secondary > 0.004 ? '' : '<span>0 $</span>') + '</strong></div>',
+                '<div class="xm-stat"><span>المسدَّد</span><strong class="is-paid">' +
+                    CURRENCIES.filter(function (code) { return state.totals.paid[code] > 0.004; })
+                        .map(function (code) { return '<span>' + escapeHtml(amountIn(code, state.totals.paid[code])) + '</span>'; }).join('') +
+                    (state.totals.paid.primary > 0.004 || state.totals.paid.secondary > 0.004 ? '' : '<span>0 $</span>') + '</strong></div>',
                 '<div class="xm-stat"><span>زبائن</span><strong>' + state.totals.customersCount + '</strong></div>'
             ].join('');
         }
@@ -972,7 +1138,8 @@
         }
         list.innerHTML = customers.map(function (customer) {
             var summary = normalizeSummary(customer.summary);
-            var hasDebt = summary.balance > 0;
+            var debtCodes = CURRENCIES.filter(function (code) { return summary.byCurrency[code].balance > 0.004; });
+            var hasDebt = debtCodes.length > 0;
             var meta = [];
             if (customer.phone) meta.push('<span class="xm-chip"><i class="fas fa-phone" aria-hidden="true"></i>' + escapeHtml(customer.phone) + '</span>');
             if (customer.address) meta.push('<span class="xm-chip"><i class="fas fa-location-dot" aria-hidden="true"></i>' + escapeHtml(customer.address) + '</span>');
@@ -983,16 +1150,18 @@
                 '    <div class="xm-card-id">',
                 '      <h3>' + escapeHtml(customer.name) + '</h3>',
                 hasDebt
-                    ? '<span class="xm-badge is-debt">عليه ' + amountHtml(summary.balance) + '</span>'
+                    ? debtCodes.map(function (code) {
+                        return '<span class="xm-badge is-debt">عليه ' + escapeHtml(amountIn(code, summary.byCurrency[code].balance)) + '</span>';
+                    }).join('')
                     : '<span class="xm-badge is-clear">لا دين</span>',
                 '    </div>',
                 '  </div>',
                 meta.length ? '<div class="xm-card-meta">' + meta.join('') + '</div>' : '',
                 customer.notes ? '<p class="xm-card-note">' + escapeHtml(customer.notes) + '</p>' : '',
                 '  <div class="xm-card-stats">',
-                '    <div><span>المشتريات</span><strong>' + amountHtml(summary.totalPurchases) + '</strong></div>',
-                '    <div><span>السداد</span><strong class="is-paid">' + amountHtml(summary.totalPaid) + '</strong></div>',
-                '    <div><span>الدين</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + amountHtml(summary.balance) + '</strong></div>',
+                '    <div><span>المشتريات</span><strong>' + currencyLinesHtml(summary, 'purchases') + '</strong></div>',
+                '    <div><span>السداد</span><strong class="is-paid">' + currencyLinesHtml(summary, 'paid') + '</strong></div>',
+                '    <div><span>الدين</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + currencyLinesHtml(summary, 'balance') + '</strong></div>',
                 '  </div>',
                 '</article>'
             ].join('');
@@ -1026,7 +1195,7 @@
             return;
         }
         var summary = normalizeSummary(customer.summary);
-        var hasDebt = summary.balance > 0;
+        var hasDebt = hasAnyDebt(summary);
         var meta = [];
         if (customer.phone) meta.push('<span class="xm-chip"><i class="fas fa-phone" aria-hidden="true"></i>' + escapeHtml(customer.phone) + '</span>');
         if (customer.address) meta.push('<span class="xm-chip"><i class="fas fa-location-dot" aria-hidden="true"></i>' + escapeHtml(customer.address) + '</span>');
@@ -1041,9 +1210,9 @@
             '</header>',
             customer.notes ? '<p class="xm-detail-note">' + escapeHtml(customer.notes) + '</p>' : '',
             '<div class="xm-detail-stats">',
-            '  <div><span>المشتريات</span><strong>' + amountHtml(summary.totalPurchases) + '</strong></div>',
-            '  <div><span>السداد</span><strong class="is-paid">' + amountHtml(summary.totalPaid) + '</strong></div>',
-            '  <div class="is-strong"><span>الدين المتبقي</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + amountHtml(summary.balance) + '</strong></div>',
+            '  <div><span>المشتريات</span><strong>' + currencyLinesHtml(summary, 'purchases') + '</strong></div>',
+            '  <div><span>السداد</span><strong class="is-paid">' + currencyLinesHtml(summary, 'paid') + '</strong></div>',
+            '  <div class="is-strong"><span>الدين المتبقي</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + currencyLinesHtml(summary, 'balance') + '</strong></div>',
             '</div>',
             hasDebt && summary.oldestDebtAt
                 ? '<p class="xm-oldest">أقدم دين قائم منذ ' + formatDay(summary.oldestDebtAt) + '</p>'
@@ -1087,21 +1256,21 @@
             var methodText = movement.methodName
                 ? '<span class="xm-ledger-method"><i class="fas fa-wallet" aria-hidden="true"></i>' + escapeHtml(movement.methodName) + '</span>'
                 : '';
-            // A payment taken in the secondary currency keeps its own amount and
-            // shows the converted primary value next to it.
-            var paidInSecondary = movement.paymentCurrency === 'secondary' && num(movement.paymentAmount) > 0;
-            var saleInSecondary = !isPayment && !isCancel && movement.saleCurrency === 'secondary' && num(movement.saleTotalOriginal) > 0;
-            var amountCell = isPayment
-                ? (paidInSecondary
+            var movementCurrency = movement.currency === 'secondary' ? 'secondary' : 'primary';
+            var amountCell;
+            if (isPayment) {
+                amountCell = movement.appliedCurrency && movement.appliedCurrency !== movementCurrency
                     ? '<span class="xm-amount-converted" dir="rtl">' +
-                        escapeHtml(numberText(num(movement.paymentAmount)) + ' ' + (movement.paymentCurrencyName || '')) +
-                        ' <span class="xm-amount-converted-base">(' + escapeHtml(smallAmountText(num(movement.paidDelta)) + ' $') + ')</span></span>'
-                    : amountHtml(num(movement.paidDelta)))
-                : (saleInSecondary
-                    ? '<span class="xm-amount-converted" dir="rtl">' +
-                        escapeHtml(numberText(num(movement.saleTotalOriginal)) + ' ' + (movement.paymentCurrencyName || '')) +
-                        ' <span class="xm-amount-converted-base">(' + escapeHtml(smallAmountText(num(movement.totalDelta)) + ' $') + ')</span></span>'
-                    : amountHtml(Math.abs(num(movement.totalDelta))));
+                        escapeHtml(amountIn(movement.receivedCurrency || movementCurrency, num(movement.receivedAmount))) +
+                        ' <span class="xm-amount-converted-base">= ' + escapeHtml(amountIn(movement.appliedCurrency, Math.abs(num(movement.appliedDelta)))) + '</span></span>'
+                    : escapeHtml(amountIn(movementCurrency, num(movement.paidDelta)));
+            } else {
+                amountCell = escapeHtml(amountIn(movementCurrency, Math.abs(num(movement.totalDelta))));
+            }
+            var balanceSnapshot = movement.balancesAfter || {};
+            var balanceForRow = balanceSnapshot[movementCurrency] !== undefined
+                ? num(balanceSnapshot[movementCurrency])
+                : num(movement.balanceAfter);
             return [
                 '<article class="xm-ledger-row ' + (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : (movement.paymentType === 'debt' ? 'is-debt' : 'is-cash')) + '">',
                 '  <span class="xm-ledger-icon"><i class="fas ' + icon + '" aria-hidden="true"></i></span>',
@@ -1111,11 +1280,11 @@
                 itemsText ? '    <p class="xm-ledger-items">' + itemsText + '</p>' : '',
                 '    <div class="xm-ledger-meta"><span>' + formatDate(movement.timestamp) + '</span>' + methodText + '</div>',
                 movement.closesBalance && num(movement.settlementDifference) !== 0
-                    ? '    <p class="xm-ledger-note">إقفال الدين بالكامل؛ فرق التقريب ' + escapeHtml(numberText(Math.abs(num(movement.settlementDifference))) + ' $') + '</p>'
+                    ? '    <p class="xm-ledger-note">إقفال الدين بالكامل؛ فرق التقريب ' + escapeHtml(amountIn(movement.appliedCurrency || movementCurrency, Math.abs(num(movement.settlementDifference)))) + '</p>'
                     : '',
                 movement.note ? '    <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
                 '  </div>',
-                '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + amountHtml(num(movement.balanceAfter)) + '</strong></span>',
+                '  <span class="xm-ledger-balance"><span>الرصيد</span><strong>' + escapeHtml(amountIn(movementCurrency, balanceForRow)) + '</strong></span>',
                 '</article>'
             ].join('');
         }).join('');
@@ -1127,9 +1296,15 @@
         var hero = el('xmDebtHero');
         if (hero) {
             hero.innerHTML = [
-                '<div class="xm-debt-total"><span>إجمالي الديون</span><strong>' + amountHtml(state.totals.totalDebt) + '</strong></div>',
+                '<div class="xm-debt-total"><span>إجمالي الديون</span><strong>' +
+                    CURRENCIES.filter(function (code) { return state.totals.debt[code] > 0.004; })
+                        .map(function (code) { return '<span class="xm-debt-line">' + escapeHtml(amountIn(code, state.totals.debt[code])) + '</span>'; }).join('') +
+                    (state.totals.debt.primary > 0.004 || state.totals.debt.secondary > 0.004 ? '' : '<span class="xm-debt-line">0 $</span>') + '</strong></div>',
                 '<div class="xm-debt-split">',
-                '  <div><span>المسدَّد</span><strong class="is-paid">' + amountHtml(state.totals.totalPaid) + '</strong></div>',
+                '  <div><span>المسدَّد</span><strong class="is-paid">' +
+                    CURRENCIES.filter(function (code) { return state.totals.paid[code] > 0.004; })
+                        .map(function (code) { return '<span class="xm-debt-line">' + escapeHtml(amountIn(code, state.totals.paid[code])) + '</span>'; }).join('') +
+                    (state.totals.paid.primary > 0.004 || state.totals.paid.secondary > 0.004 ? '' : '<span class="xm-debt-line">0 $</span>') + '</strong></div>',
                 '  <div><span>المدينون</span><strong>' + state.totals.debtorsCount + '</strong></div>',
                 '</div>'
             ].join('');
@@ -1137,9 +1312,11 @@
         var list = el('xmDebtList');
         if (!list) return;
         var debtors = state.customers.filter(function (customer) {
-            return normalizeSummary(customer.summary).balance > 0;
+            return hasAnyDebt(customer.summary);
         }).sort(function (a, b) {
-            return normalizeSummary(b.summary).balance - normalizeSummary(a.summary).balance;
+            var first = normalizeSummary(a.summary).byCurrency;
+            var second = normalizeSummary(b.summary).byCurrency;
+            return (second.primary.balance + second.secondary.balance) - (first.primary.balance + first.secondary.balance);
         });
         if (!debtors.length) {
             list.innerHTML = '<div class="xm-empty"><i class="fas fa-circle-check" aria-hidden="true"></i>' +
@@ -1155,7 +1332,7 @@
                 '    <strong>' + escapeHtml(customer.name) + '</strong>',
                 '    <span class="xm-debt-since">' + (summary.oldestDebtAt ? 'منذ ' + formatDay(summary.oldestDebtAt) : 'دين قائم') + '</span>',
                 '  </div>',
-                '  <div class="xm-debt-amount">' + amountHtml(summary.balance) + '</div>',
+                '  <div class="xm-debt-amount">' + currencyLinesHtml(summary, 'balance') + '</div>',
                 '  <button class="xm-debt-pay" data-xm-pay="' + escapeHtml(customer.id) + '" type="button">سداد</button>',
                 '</article>'
             ].join('');
@@ -1245,7 +1422,10 @@
         form.reset();
         form.dataset.customerId = customerId;
         el('xmPaymentError').textContent = '';
-        el('xmPaymentCustomer').textContent = customer.name + (summary.balance > 0 ? ' · الدين الحالي ' + money(summary.balance) : ' · لا دين');
+        var debtCodes = CURRENCIES.filter(function (code) { return summary.byCurrency[code].balance > 0.004; });
+        el('xmPaymentCustomer').textContent = customer.name + (debtCodes.length
+            ? ' · الدين الحالي ' + debtCodes.map(function (code) { return amountIn(code, summary.byCurrency[code].balance); }).join(' + ')
+            : ' · لا دين');
         el('xmPaymentDate').value = new Date().toISOString().slice(0, 10);
         var settings = displayCurrency();
         state.paymentCurrency = settings.enabled ? 'secondary' : 'primary';
@@ -1271,10 +1451,13 @@
         var lines = [];
         lines.push('كشف حساب — ' + customer.name);
         if (customer.phone) lines.push('الهاتف: ' + customer.phone);
-        lines.push('إجمالي المشتريات: ' + money(summary.totalPurchases));
-        lines.push('إجمالي السداد: ' + money(summary.totalPaid));
-        lines.push('الدين المتبقي: ' + money(summary.balance));
-        if (summary.balance > 0 && summary.oldestDebtAt) lines.push('أقدم دين قائم: ' + formatDay(summary.oldestDebtAt));
+        activeCurrencies(summary).forEach(function (code) {
+            var row = summary.byCurrency[code];
+            lines.push('المشتريات (' + currencyUnit(code) + '): ' + amountIn(code, row.purchases));
+            lines.push('السداد (' + currencyUnit(code) + '): ' + amountIn(code, row.paid));
+            lines.push('الدين المتبقي (' + currencyUnit(code) + '): ' + amountIn(code, row.balance));
+        });
+        if (hasAnyDebt(summary) && summary.oldestDebtAt) lines.push('أقدم دين قائم: ' + formatDay(summary.oldestDebtAt));
         lines.push('');
         lines.push('الحركات:');
         state.ledger.slice().reverse().forEach(function (movement) {
@@ -1804,7 +1987,7 @@
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
         if (!customer) return;
         var summary = normalizeSummary(customer.summary);
-        if (summary.balance > 0.004) {
+        if (hasAnyDebt(summary)) {
             notify('لا يمكن حذف زبون عليه دين قائم. سدّد الدين أولًا.');
             return;
         }
