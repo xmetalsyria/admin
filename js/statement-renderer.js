@@ -32,9 +32,9 @@
         ];
     }
 
-    function rowCounts(totalRows) {
+    function rowCounts(totalRows, tableTop) {
         var I = internals();
-        var usable = 1080 - (I.TABLE_TOP - 32) - I.HEADER_HEIGHT;
+        var usable = 1080 - (tableTop === undefined ? I.TABLE_TOP - 32 : tableTop) - I.HEADER_HEIGHT;
         var perPage = Math.max(6, Math.floor(usable / I.ROW_HEIGHT));
         var pages = [];
         var remaining = Math.max(1, totalRows);
@@ -143,7 +143,15 @@
             ]);
         }
         var movements = Array.isArray(statement.movements) ? statement.movements : [];
-        var counts = rowCounts(movements.length);
+        // Header height depends on whether the store branding block is present,
+        // so the table starts below the date line instead of at a fixed offset.
+        var probe = document.createElement('canvas').getContext('2d');
+        var probeDivider = probe ? internals().drawBranding(probe, statement.companyProfileAtSale || {}) : null;
+        var probeTitle = probeDivider === null ? 118 : Math.max(150, probeDivider + 40);
+        var probeCustomer = probeDivider === null ? 138 : probeTitle + 34;
+        var probeDate = probeCustomer + (probeDivider === null ? 24 : 30);
+        var tableTopBase = Math.max(internals().TABLE_TOP - 32, probeDate + 26);
+        var counts = rowCounts(movements.length, tableTopBase);
         var singlePage = Number.isSafeInteger(requestedPageIndex) && requestedPageIndex >= 0;
         var firstPageIndex = singlePage ? requestedPageIndex : 0;
         var lastPageIndex = singlePage ? Math.min(counts.length, requestedPageIndex + 1) : counts.length;
@@ -171,7 +179,7 @@
             context.strokeRect(20, 20, I.PAGE_WIDTH - 40, I.PAGE_HEIGHT - 40);
 
             var dividerY = I.drawBranding(context, company);
-            var titleY = dividerY === null ? 118 : Math.max(129, dividerY + 31);
+            var titleY = dividerY === null ? 118 : Math.max(150, dividerY + 40);
             context.textAlign = 'center';
             context.fillStyle = '#007d79';
             context.font = '700 19px ' + I.FONT;
@@ -184,7 +192,7 @@
             ];
             if (statement.customerPhone) customerSegments.push({ text: ' | الهاتف: ', red: false }, { text: statement.customerPhone, red: true });
             if (statement.customerAddress) customerSegments.push({ text: ' | العنوان: ', red: false }, { text: statement.customerAddress, red: true });
-            var customerY = dividerY === null ? 138 : titleY + 29;
+            var customerY = dividerY === null ? 138 : titleY + 34;
             I.drawSegments(context, customerY, customerSegments);
 
             context.textAlign = 'left';
@@ -196,7 +204,7 @@
             context.font = '800 13px ' + I.FONT;
             context.fillText('صفحة ' + (pageIndex + 1) + ' من ' + counts.length, I.TABLE_RIGHT, titleY);
 
-            var dateY = customerY + (dividerY === null ? 24 : 32);
+            var dateY = customerY + (dividerY === null ? 24 : 30);
             var issueDate = I.formatDateParts(statement.timestamp);
             var dateSegments = [
                 { text: 'تاريخ الإصدار: ', red: false },
@@ -215,7 +223,7 @@
             );
             I.drawSegments(context, dateY, dateSegments);
 
-            var tableTop = I.TABLE_TOP - 32;
+            var tableTop = tableTopBase;
             var tableBottom = pageRows.length ? drawTable(context, pageRows, pageOffset, tableTop) : tableTop + I.HEADER_HEIGHT;
             var isLast = pageIndex === counts.length - 1;
             if (!isLast) {

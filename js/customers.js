@@ -1625,7 +1625,18 @@
             notify('تعذر تحميل محرك صورة الكشف.');
             return;
         }
-        if (!state.ledger.length) await loadLedger(customerId);
+        if (!state.ledger.length) {
+            try {
+                await loadLedger(customerId);
+            } catch (error) {
+                notify('تعذر تحميل سجل الحركات لإنشاء الكشف.');
+                return;
+            }
+        }
+        if (!state.ledger.length) {
+            notify('لا توجد حركات بعد لهذا الزبون، فلا يمكن تصدير كشف.');
+            return;
+        }
         var number;
         try {
             number = await reserveStatementNumber();
