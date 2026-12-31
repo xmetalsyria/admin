@@ -937,7 +937,11 @@
         unsubscribe();
         try {
             var customersUnsub = collection(CUSTOMERS).onSnapshot(function (snapshot) {
-                state.customers = snapshot.docs.map(function (doc) {
+                state.customers = snapshot.docs.filter(function (doc) {
+                    // Bookkeeping documents (statement counter and friends) live
+                    // beside customers but are not customers.
+                    return doc.id.charAt(0) !== '_';
+                }).map(function (doc) {
                     return Object.assign({ id: doc.id }, doc.data());
                 }).sort(function (a, b) {
                     return normalizeSummary(b.summary).balance - normalizeSummary(a.summary).balance ||
@@ -1528,13 +1532,14 @@
 
     // ------------------------------------------------------- statement image
 
-    var STATEMENT_COUNTER = '_meta_statement_counter';
+    var COUNTERS = 'customerCounters';
+    var STATEMENT_COUNTER = 'statements';
 
     // Statement numbers come from their own counter: sequential, never reused,
     // and independent from invoice numbers.
     function reserveStatementNumber() {
         var db = database();
-        var ref = collection('customers').doc(STATEMENT_COUNTER);
+        var ref = collection(COUNTERS).doc(STATEMENT_COUNTER);
         return db.runTransaction(function (transaction) {
             return transaction.get(ref).then(function (snapshot) {
                 var data = snapshot.exists ? snapshot.data() || {} : {};

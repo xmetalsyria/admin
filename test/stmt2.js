@@ -16,7 +16,9 @@ const URL='https://xmetalsyria.github.io/admin/';
   await signIn(page,'test@xmetal.com','123456');
   const cid=(await page.evaluate(()=>window.XMetalCustomers.customers()))[0].id;
   await ensureCustomersModal(page); await page.waitForTimeout(900);
-  await page.click(`#xmCustomerCards [data-customer="${cid}"]`); await page.waitForTimeout(1500);
+  await page.click(`#xmCustomerCards [data-customer="${cid}"]`); await page.waitForTimeout(1200);
+  await page.waitForFunction(()=>document.querySelectorAll('#xmLedger .xm-ledger-card').length>0,{timeout:15000}).catch(()=>{});
+  console.log('CARDS', await page.evaluate(()=>document.querySelectorAll('#xmLedger .xm-ledger-card').length));
   await page.click('#customerDetailModal [data-xm-export]'); await page.waitForTimeout(6500);
   await page.screenshot({path:'shots/stmt-branded-phone.png'});
   // download check
