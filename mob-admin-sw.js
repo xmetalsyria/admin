@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v737';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v738';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -37,7 +37,7 @@ const APP_SHELL = [
     './js/purchase-order-helpers.js?v=purchase-order-currency-precision-3',
     './js/purchase-order-renderer.js?v=purchase-order-ux-5',
     'js/mob-admin.js?v=purchase-display-1',
-    'js/customers.js?v=customer-rename-1',
+    'js/customers.js?v=customer-rename-2',
     'js/treasury.js?v=treasury-6',
     './js/inventory-count.js?v=display-rule-3',
     './js/reports-helpers.js?v=reports-helpers-2',

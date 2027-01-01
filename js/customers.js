@@ -1271,7 +1271,7 @@
         '</div>',
 
         '<div class="modal-backdrop xm-backdrop" id="customerDetailModal" hidden>',
-        '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="xmCustomerName">',
+        '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="xmCustomerDetailName">',
         '    <button class="close-button" data-xm-close="customerDetailModal" type="button" aria-label="إغلاق">×</button>',
         '    <div class="xm-body"><div id="xmCustomerDetail"></div></div>',
         '  </section>',
@@ -1483,7 +1483,7 @@
             '  <span class="xm-avatar xm-avatar-lg' + (hasDebt ? ' is-debt' : '') + '">' + escapeHtml(initials(customer.name)) + '</span>',
             '  <div class="xm-detail-id">',
             '    <p class="eyebrow">كشف حساب</p>',
-            '    <h2 id="xmCustomerName">' + escapeHtml(customer.name) + '</h2>',
+            '    <h2 id="xmCustomerDetailName">' + escapeHtml(customer.name) + '</h2>',
             meta.length ? '<div class="xm-card-meta">' + meta.join('') + '</div>' : '',
             '  </div>',
             '</header>',
