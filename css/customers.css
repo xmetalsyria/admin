@@ -725,3 +725,5 @@
 .xm-expense-list .xm-movement-info { min-width: 0; }
 .xm-expense-list .xm-movement-info strong { overflow-wrap: anywhere; }
 .xm-expense-list .xm-movement-effect { font-size: .8rem; }
+.xm-expense-available { font-size: .72rem; font-weight: 700; color: var(--muted); }
+.xm-expense-field .xm-expense-available { display: block; }

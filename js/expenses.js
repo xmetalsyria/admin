@@ -271,8 +271,9 @@
             '<div class="xm-expense-fields">' +
             '<label class="xm-expense-field"><span>الاسم</span>' +
             '<input id="xmExpenseName" type="text" maxlength="80" autocomplete="off" placeholder="إيجار محل، فاتورة كهرباء..."></label>' +
-            '<label class="xm-expense-field"><span>القيمة</span>' +
-            '<input id="xmExpenseAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off"></label>' +
+            '<label class="xm-expense-field"><span id="xmExpenseAmountLabel">القيمة</span>' +
+            '<input id="xmExpenseAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">' +
+            '<small class="xm-expense-available" id="xmExpenseAvailable"></small></label>' +
             '<label class="xm-expense-field"><span>التاريخ</span>' +
             '<input id="xmExpenseDate" type="date" value="' + escapeHtml(todayValue()) + '"></label>' +
             '<label class="xm-expense-field"><span>يُدفع من</span>' +
@@ -286,8 +287,31 @@
             '<p class="xm-error" id="xmExpenseError" role="alert"></p>' +
             '</section>';
         bindForm();
+        updateAmountHint();
         var name = el('xmExpenseName');
         if (name) window.setTimeout(function () { name.focus(); }, 80);
+    }
+
+    function selectedMethod() {
+        var select = el('xmExpenseMethod');
+        return select ? methodById(select.value) : null;
+    }
+
+    // The amount is in the account's currency, and the account's available balance is
+    // spelled out so the guard never comes as a surprise on a phone.
+    function updateAmountHint() {
+        var method = selectedMethod();
+        var label = el('xmExpenseAmountLabel');
+        var hint = el('xmExpenseAvailable');
+        if (!method) {
+            if (label) label.textContent = 'القيمة';
+            if (hint) hint.textContent = '';
+            return;
+        }
+        var currency = methodCurrencyOf(method);
+        var available = accountBalance(method.id, currency);
+        if (label) label.textContent = 'القيمة (' + unit(currency) + ')';
+        if (hint) hint.textContent = 'المتاح في ' + method.name + ': ' + amountText(currency, available);
     }
 
     function render() {
@@ -339,6 +363,10 @@
         state.formOpen = false;
         render();
         treasuryRefresh();
+        var list = el('xmExpenseList');
+        if (list) {
+            try { list.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (scrollError) { /* ignore */ }
+        }
         notify('تم تسجيل المصروف.');
     }
 
@@ -393,13 +421,19 @@
     function bindForm() {
         var form = el('xmExpenseForm');
         if (!form) return;
+        var methodSelect = el('xmExpenseMethod');
+        if (methodSelect) methodSelect.addEventListener('change', updateAmountHint);
         form.addEventListener('submit', function (event) {
             event.preventDefault();
             var button = form.querySelector('button[type="submit"]');
             if (button) button.disabled = true;
             submitExpense().catch(function (error) {
                 var host = el('xmExpenseError');
-                if (host) host.textContent = error && error.message ? error.message : 'تعذر تسجيل المصروف.';
+                if (host) {
+                    host.textContent = error && error.message ? error.message : 'تعذر تسجيل المصروف.';
+                    // On a phone the message sits below the button, often under the fold.
+                    try { host.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (scrollError) { /* ignore */ }
+                }
             }).then(function () {
                 if (button) button.disabled = false;
             });
