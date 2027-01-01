@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v738';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v739';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -44,6 +44,7 @@ const APP_SHELL = [
     './js/reports.js?v=display-rule-1',
     './js/balance-verification.js?v=guest-history-1',
     './js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1',
+    './js/read-meter.js?v=read-meter-1',
     './js/guest-local-store.js?v=guest-inventory-sessions-1',
     'js/guest-local-store.js?v=payments-8',
     'js/local-sync.js?v=payments-8',
