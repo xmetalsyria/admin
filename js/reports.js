@@ -542,10 +542,14 @@
         filtered.sort(function (a, b) { return b[activeSort] - a[activeSort]; });
         $('reportsProductTable').innerHTML = filtered.length ? filtered.map(function (row, index) {
             var profitClass = row.profit >= 0 ? 'reports-profit-positive' : 'reports-profit-negative';
-            return '<tr><td><div class="reports-product-name"><span class="reports-product-rank">' + (index + 1) + '</span><strong>' +
-                escapeHtml(row.itemName) + '</strong></div></td><td>' + formatNumber(row.quantity) + '</td><td>' + formatMoney(row.revenue) +
-                '</td><td class="' + profitClass + '">' + (row.hasProfit ? formatMoney(row.profit) : '—') + '</td><td>' + (row.margin === null ? '—' : formatNumber(row.margin)) +
-                '%</td><td>' + formatNumber(row.transactions) + '</td><td>' + formatMoney(row.averagePrice) + '</td></tr>';
+            return '<tr><td data-label="المنتج"><div class="reports-product-name"><span class="reports-product-rank">' + (index + 1) + '</span><strong>' +
+                escapeHtml(row.itemName) + '</strong></div></td>' +
+                '<td data-label="الكمية">' + formatNumber(row.quantity) + '</td>' +
+                '<td data-label="المبيعات">' + formatMoney(row.revenue) + '</td>' +
+                '<td data-label="الربح" class="' + profitClass + '">' + (row.hasProfit ? formatMoney(row.profit) : '—') + '</td>' +
+                '<td data-label="الهامش">' + (row.margin === null ? '—' : formatNumber(row.margin)) + '%</td>' +
+                '<td data-label="العمليات">' + formatNumber(row.transactions) + '</td>' +
+                '<td data-label="متوسط السعر">' + formatMoney(row.averagePrice) + '</td></tr>';
         }).join('') : '<tr><td colspan="7" style="text-align:center;color:#94a3b8">لا توجد منتجات مطابقة للبحث أو الفترة.</td></tr>';
     }
 

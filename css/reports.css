@@ -589,3 +589,38 @@
         line-height: 1.15;
     }
 }
+
+/* phone: the products table becomes one labeled card per product, so every
+   column (profit, margin, transactions, average price) is visible without
+   scrolling the table sideways */
+@media (max-width: 620px) {
+    .reports-table-wrap { overflow-x: visible; }
+    .reports-table { min-width: 0; }
+    .reports-table thead { display: none; }
+    .reports-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 3px 10px;
+        margin-bottom: 8px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+    }
+    .reports-table tbody td {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 2px 0;
+        border: 0;
+        font-size: .74rem;
+    }
+    .reports-table tbody td:first-child,
+    .reports-table tbody td[colspan] { grid-column: 1 / -1; }
+    .reports-table tbody td::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-weight: 700;
+    }
+    .reports-table tbody td:first-child::before { content: none; }
+}
