@@ -10803,7 +10803,7 @@
         var record = doc.data() || {};
         operationsLogSummaries[doc.id] = record;
         var actionLabels = { created: 'إنشاء', updated: 'تعديل', cancelled: 'إلغاء', deleted: 'حذف', withdrawal: 'سحب من حساب', transfer: 'تحويل بين الحسابات' };
-        var entityLabels = { sale: 'بيع فردي', invoice: 'فاتورة', item: 'منتج', productInvoice: 'فاتورة مشتريات', purchaseInvoice: 'فاتورة مشتريات', category: 'فئة', settings: 'إعدادات', account: 'الحساب', accountSecurity: 'أمان الحساب', balanceVerification: 'تحقق رصيد', dailyProfitSummary: 'ملخص الأرباح', customer: 'زبون', customerPayment: 'سداد زبون', debt: 'دين', withdrawal: 'سحب من حساب', transfer: 'تحويل بين الحسابات', purchaseOrder: 'طلب شراء', expense: 'مصروف' };
+        var entityLabels = { sale: 'بيع فردي', invoice: 'فاتورة', item: 'منتج', productInvoice: 'فاتورة مشتريات', purchaseInvoice: 'فاتورة مشتريات', category: 'فئة', settings: 'إعدادات', account: 'الحساب', accountSecurity: 'أمان الحساب', balanceVerification: 'تحقق رصيد', dailyProfitSummary: 'ملخص الأرباح', customer: 'زبون', customerPayment: 'سداد زبون', customerDebt: 'دين سابق', debt: 'دين', withdrawal: 'سحب من حساب', transfer: 'تحويل بين الحسابات', purchaseOrder: 'طلب شراء', expense: 'مصروف' };
         var actorName = record.actor && record.actor.displayName && !/@/.test(record.actor.displayName)
             ? record.actor.displayName
             : 'المستخدم الحالي';

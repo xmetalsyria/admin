@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v752';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v753';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -23,7 +23,7 @@ const APP_SHELL = [
     './manifest.json',
     ...EXTERNAL_APP_SHELL,
     'css/mob-admin.css?v=opslog-redesign-1',
-    'css/customers.css?v=expenses-reports-1',
+    'css/customers.css?v=opening-debt-1',
     './css/mob-admin.css?v=reports-shell-1',
     './css/inventory-count.css?v=inventory-count-fast-feedback-2',
     './css/reports.css?v=expenses-reports-3',
@@ -36,8 +36,8 @@ const APP_SHELL = [
     './js/invoice-renderer.js?v=export-footer-bosranos-1',
     './js/purchase-order-helpers.js?v=purchase-order-currency-precision-3',
     './js/purchase-order-renderer.js?v=purchase-order-ux-5',
-    'js/mob-admin.js?v=read-once-1',
-    'js/customers.js?v=treasury-ledger-2',
+    'js/mob-admin.js?v=opening-debt-1',
+    'js/customers.js?v=opening-debt-1',
     'js/treasury.js?v=treasury-cards-1',
     'js/expenses.js?v=expenses-5',
     './js/inventory-count.js?v=display-rule-3',

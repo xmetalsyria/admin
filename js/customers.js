@@ -46,6 +46,7 @@
         paymentMethods: [],
         paymentCurrency: 'primary',
         settleRemainder: false,
+        openingCurrency: 'primary',
         unsubscribers: [],
         selection: {
             invoice: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' },
@@ -1404,6 +1405,30 @@
         '  </section>',
         '</div>',
 
+        '<div class="modal-backdrop xm-backdrop" id="xmOpeningModal" hidden>',
+        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmOpeningTitle">',
+        '    <button class="close-button" data-xm-close="xmOpeningModal" type="button" aria-label="إغلاق">×</button>',
+        '    <header class="xm-head"><div><p class="eyebrow">ترحيل</p><h2 id="xmOpeningTitle">دين سابق</h2></div></header>',
+        '    <p class="xm-pay-customer" id="xmOpeningCustomer"></p>',
+        '    <p class="xm-opening-hint">دين من دفتر قديم قبل استخدام التطبيق. يُضاف إلى رصيد الزبون وإجمالي الديون، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
+        '    <form id="xmOpeningForm" class="xm-form" novalidate>',
+        '      <div class="xm-amount-head">',
+        '        <label for="xmOpeningAmount">المبلغ</label>',
+        '        <button type="button" class="xm-currency-switch" id="xmOpeningCurrencyToggle" hidden aria-label="تبديل عملة الدين" title="تبديل عملة الدين">',
+        '          <i class="fas fa-right-left" aria-hidden="true"></i><span id="xmOpeningCurrencyLabel">$</span>',
+        '        </button>',
+        '      </div>',
+        '      <input id="xmOpeningAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
+        '      <label for="xmOpeningDate">تاريخ الدين</label>',
+        '      <input id="xmOpeningDate" type="date">',
+        '      <label for="xmOpeningNote">ملاحظة <span class="xm-optional">اختياري</span></label>',
+        '      <input id="xmOpeningNote" type="text" maxlength="200" placeholder="مثال: دفتر قديم" autocomplete="off">',
+        '      <p class="xm-error" id="xmOpeningError" role="alert"></p>',
+        '      <button class="primary-button" type="submit">تسجيل الدين السابق</button>',
+        '    </form>',
+        '  </section>',
+        '</div>',
+
         '<div class="modal-backdrop xm-backdrop" id="xmPaymentMethodsModal" hidden>',
         '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="xmPaymentMethodsTitle">',
         '    <button class="close-button" data-xm-close="xmPaymentMethodsModal" type="button" aria-label="إغلاق">×</button>',
@@ -1581,6 +1606,7 @@
             hasDebt
                 ? '  <button class="xm-action is-primary" data-xm-jump-settle="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تسجيل سداد</button>'
                 : '  <button class="xm-action is-primary" type="button" disabled><i class="fas fa-circle-check" aria-hidden="true"></i> لا دين مستحق</button>',
+            '  <button class="xm-action" data-xm-opening="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> دين سابق</button>',
             '  <button class="xm-action" data-xm-edit="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>',
             '  <button class="xm-action" data-xm-export="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-file-image" aria-hidden="true"></i> تصدير الكشف</button>',
             '  <button class="xm-action is-danger" data-xm-delete="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button>',
@@ -1610,13 +1636,15 @@
             var kind = movement.kind || 'sale';
             var isPayment = kind === 'payment';
             var isCancel = kind === 'cancel';
-            var isPartial = !isPayment && !isCancel && movement.paymentType === 'partial';
-            var label = isPayment ? 'سداد'
+            var isOpening = kind === 'opening';
+            var isPartial = !isPayment && !isCancel && !isOpening && movement.paymentType === 'partial';
+            var label = isOpening ? 'دين سابق'
+                : isPayment ? 'سداد'
                 : isCancel ? 'إلغاء بيع'
                 : isPartial ? 'بيع جزئي'
                 : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي');
-            var badgeClass = isPayment ? 'is-payment' : isCancel ? 'is-cancel' : isPartial ? 'is-partial' : (movement.paymentType === 'debt' ? 'is-debt-sale' : 'is-cash-sale');
-            var icon = isPayment ? 'fa-hand-holding-dollar' : isCancel ? 'fa-rotate-left' : 'fa-cart-shopping';
+            var badgeClass = isOpening ? 'is-debt-sale' : (isPayment ? 'is-payment' : isCancel ? 'is-cancel' : isPartial ? 'is-partial' : (movement.paymentType === 'debt' ? 'is-debt-sale' : 'is-cash-sale'));
+            var icon = isOpening ? 'fa-clock-rotate-left' : (isPayment ? 'fa-hand-holding-dollar' : isCancel ? 'fa-rotate-left' : 'fa-cart-shopping');
             var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
 
             var items = Array.isArray(movement.items) ? movement.items : [];
@@ -1922,6 +1950,87 @@
         if (customer) renderQuickAmounts(paymentBalance(customer));
     }
 
+    // A debt from the paper notebook: it belongs to the customer's balance from
+    // before the app existed. It is a movement with no sale and no drawer behind it,
+    // so it raises the balance and the debts total, and never shows up as revenue,
+    // profit or treasury money.
+    function openingFormCurrency() {
+        var settings = displayCurrency();
+        return state.openingCurrency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
+    }
+
+    function renderOpeningForm() {
+        var toggle = el('xmOpeningCurrencyToggle');
+        var label = el('xmOpeningCurrencyLabel');
+        var settings = displayCurrency();
+        if (toggle) toggle.hidden = !settings.enabled;
+        if (label) label.textContent = openingFormCurrency() === 'secondary' ? settings.name : '$';
+    }
+
+    function openOpening(customerId) {
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (!customer) return;
+        var form = el('xmOpeningForm');
+        form.reset();
+        form.dataset.customerId = customerId;
+        el('xmOpeningError').textContent = '';
+        el('xmOpeningCustomer').textContent = customer.name;
+        el('xmOpeningDate').value = new Date().toISOString().slice(0, 10);
+        state.openingCurrency = displayCurrency().enabled ? 'secondary' : 'primary';
+        renderOpeningForm();
+        openModal('xmOpeningModal');
+        window.setTimeout(function () { el('xmOpeningAmount').focus(); }, 60);
+    }
+
+    function openingTimestamp() {
+        var value = el('xmOpeningDate').value;
+        if (!value) return Date.now();
+        var today = new Date().toISOString().slice(0, 10);
+        if (value === today) return Date.now();
+        var parsed = Date.parse(value + 'T12:00:00');
+        return Number.isFinite(parsed) ? parsed : Date.now();
+    }
+
+    async function recordOpeningDebt(customerId, amount, note, timestamp, options) {
+        var opts = options || {};
+        var settings = displayCurrency();
+        var currency = opts.currency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
+        var value = roundAmount(currency, round2(amount));
+        if (!customerId) throw new Error('اختر الزبون أولًا.');
+        if (!(value > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
+        var customer = state.customers.find(function (entry) { return entry.id === customerId; });
+        if (!customer) throw new Error('الزبون غير موجود.');
+        var context = ctx();
+        if (context && context.recordActivity) {
+            try {
+                await context.recordActivity('created', 'customerDebt', customerId,
+                    'دين سابق على «' + customer.name + '» — ' + amountIn(currency, value), null, {
+                        customerId: customerId,
+                        currency: currency,
+                        amount: value
+                    });
+            } catch (logError) {
+                console.error('Opening debt saved but the operations log entry failed:', logError);
+            }
+        }
+        await applyMovement({
+            id: newId('opn_'),
+            customerId: customerId,
+            kind: 'opening',
+            type: 'openingDebt',
+            currency: currency,
+            totalDelta: value,
+            paidDelta: 0,
+            balanceDelta: value,
+            paymentType: 'debt',
+            methodId: '',
+            methodName: '',
+            note: String(note || '').trim(),
+            timestamp: num(timestamp) || Date.now(),
+            createdAt: Date.now()
+        });
+    }
+
     function openPayment(customerId) {
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
         if (!customer) return;
@@ -1978,7 +2087,8 @@
         state.ledger.slice().reverse().forEach(function (movement) {
             var isPayment = movement.kind === 'payment';
             var isCancel = movement.kind === 'cancel';
-            var label = isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
+            var label = movement.kind === 'opening' ? 'دين سابق'
+                : isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
             var amount = isPayment ? num(movement.paidDelta) : num(movement.totalDelta);
             lines.push('• ' + formatDay(movement.timestamp) + ' — ' + label + ': ' + money(amount) +
                 ' — الرصيد: ' + money(num(movement.balanceAfter)));
@@ -2023,11 +2133,13 @@
         var isPayment = movement.kind === 'payment';
         var isCancel = movement.kind === 'cancel';
         var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
-        var label = isPayment
-            ? 'سداد'
-            : isCancel
-                ? 'إلغاء بيع'
-                : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
+        var label = movement.kind === 'opening'
+            ? 'دين سابق'
+            : isPayment
+                ? 'سداد'
+                : isCancel
+                    ? 'إلغاء بيع'
+                    : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
         var items = statementItemsText(movement);
         var detail = items ? label + ' — ' + items : label;
         if (isPayment && movement.appliedCurrency && movement.appliedCurrency !== currency) {
@@ -2568,6 +2680,11 @@
                 }
                 return;
             }
+            var openingBtn = event.target.closest('[data-xm-opening]');
+            if (openingBtn) {
+                openOpening(openingBtn.getAttribute('data-xm-opening'));
+                return;
+            }
             var jump = event.target.closest('[data-xm-jump-settle]');
             if (jump) {
                 var jumpId = jump.getAttribute('data-xm-jump-settle');
@@ -2725,6 +2842,35 @@
                 submit.disabled = false;
             }
         });
+
+        el('xmOpeningForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            var error = el('xmOpeningError');
+            error.textContent = '';
+            var submit = this.querySelector('button[type="submit"]');
+            var customerId = this.dataset.customerId;
+            submit.disabled = true;
+            try {
+                await recordOpeningDebt(customerId, num(el('xmOpeningAmount').value), el('xmOpeningNote').value, openingTimestamp(), {
+                    currency: openingFormCurrency()
+                });
+                closeModal('xmOpeningModal');
+                notify('تم تسجيل الدين السابق على الزبون.');
+                if (state.openCustomerId === customerId) loadLedger(customerId);
+            } catch (openingError) {
+                error.textContent = openingError && openingError.message ? openingError.message : 'تعذر تسجيل الدين السابق.';
+            } finally {
+                submit.disabled = false;
+            }
+        });
+
+        if (el('xmOpeningCurrencyToggle')) {
+            el('xmOpeningCurrencyToggle').addEventListener('click', function () {
+                if (!displayCurrency().enabled) return;
+                state.openingCurrency = openingFormCurrency() === 'secondary' ? 'primary' : 'secondary';
+                renderOpeningForm();
+            });
+        }
 
         if (el('xmStatementDownload')) {
             el('xmStatementDownload').addEventListener('click', function () { downloadStatementPages(); });
