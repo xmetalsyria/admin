@@ -50,7 +50,7 @@
         local: null,
         cloud: null
     };
-    var shadow = { accountUid: '', initialized: false, entries: {} };
+    var shadow = { accountUid: '', initialized: false, entries: {}, revisions: {} };
     var listeners = [];
     var localWatcher = null;
     var localCheckTimer = null;
@@ -59,6 +59,7 @@
     var saveShadowTimer = null;
     var syncPromise = null;
     var queued = false;
+    var running = false;
     var status = {
         state: 'idle',
         lastSyncAt: 0,
@@ -212,6 +213,38 @@
         return readAll(localCollection);
     }
 
+    function revisionOf(revisions, name) {
+        if (!revisions) return 0;
+        return Number(revisions['revision_' + name]) || 0;
+    }
+
+    async function readCloudRevisions() {
+        var snapshot = await config.cloud.collection('users').doc(config.accountUid)
+            .collection('stats').doc('_sync').get();
+        return snapshot && snapshot.exists ? (snapshot.data() || {}) : {};
+    }
+
+    // One small document says which collections moved on the account. Only those are
+    // fetched; every other collection is already identical to the device copy, so reading
+    // it again would be a pure waste of quota.
+    async function readCloudChanges(forceAll) {
+        var revisions = await readCloudRevisions();
+        // Without a shadow the device has never agreed with the account, so there is nothing
+        // to compare: read everything once, then only what the revisions say has moved.
+        if (!shadow.initialized || !shadow.revisions || !Object.keys(shadow.revisions).length) {
+            forceAll = true;
+        }
+        var changed = ROOT_COLLECTIONS.filter(function (name) {
+            if (forceAll) return true;
+            return revisionOf(revisions, name) !== revisionOf(shadow.revisions, name);
+        });
+        var cloudMap = new Map();
+        for (var index = 0; index < changed.length; index += 1) {
+            await readCollectionDocs(cloudCollection(changed[index]), changed[index], cloudMap);
+        }
+        return { cloudMap: cloudMap, revisions: revisions, changed: changed };
+    }
+
     function readCloudAll() {
         return readAll(cloudCollection);
     }
@@ -231,18 +264,19 @@
         return config.local.getLocalState(SHADOW_KEY).then(function (stored) {
             var value = stored && typeof stored === 'object' ? stored : null;
             if (!value || value.accountUid !== config.accountUid || !value.entries) {
-                shadow = { accountUid: config.accountUid, initialized: false, entries: {} };
+                shadow = { accountUid: config.accountUid, initialized: false, entries: {}, revisions: {} };
                 return shadow;
             }
             shadow = {
                 accountUid: value.accountUid,
                 initialized: Boolean(value.initialized),
-                entries: value.entries && typeof value.entries === 'object' ? value.entries : {}
+                entries: value.entries && typeof value.entries === 'object' ? value.entries : {},
+                revisions: value.revisions && typeof value.revisions === 'object' ? value.revisions : {}
             };
             return shadow;
         }).catch(function (error) {
             console.warn('Unable to read the local sync state:', error);
-            shadow = { accountUid: config.accountUid, initialized: false, entries: {} };
+            shadow = { accountUid: config.accountUid, initialized: false, entries: {}, revisions: {} };
             return shadow;
         });
     }
@@ -255,6 +289,7 @@
             accountUid: shadow.accountUid,
             initialized: shadow.initialized,
             entries: shadow.entries,
+            revisions: shadow.revisions,
             savedAt: Date.now()
         }).catch(function (error) {
             console.warn('Unable to store the local sync state:', error);
@@ -269,12 +304,16 @@
         }, 400);
     }
 
-    function plan(localMap, cloudMap, mode) {
+    function plan(localMap, cloudMap, mode, onlyCollections) {
         var result = { push: [], pull: [], deleteLocal: [], deleteCloud: [], shadow: {}, conflicts: 0 };
         var keys = new Set();
-        localMap.forEach(function (value, key) { keys.add(key); });
-        cloudMap.forEach(function (value, key) { keys.add(key); });
-        Object.keys(shadow.entries).forEach(function (key) { keys.add(key); });
+        function inScope(key) {
+            if (!onlyCollections || !onlyCollections.length) return true;
+            return onlyCollections.indexOf(String(key).split('/')[0]) !== -1;
+        }
+        localMap.forEach(function (value, key) { if (inScope(key)) keys.add(key); });
+        cloudMap.forEach(function (value, key) { if (inScope(key)) keys.add(key); });
+        Object.keys(shadow.entries).forEach(function (key) { if (inScope(key)) keys.add(key); });
 
         keys.forEach(function (key) {
             var localData = localMap.has(key) ? localMap.get(key) : null;
@@ -410,8 +449,9 @@
         setStatus({ state: 'syncing', error: '' });
         try {
             var localMap = await readLocalAll();
-            var cloudMap = await readCloudAll();
-            var work = plan(localMap, cloudMap, mode);
+            var pull = await readCloudChanges(mode !== 'auto');
+            var cloudMap = pull.cloudMap;
+            var work = plan(localMap, cloudMap, mode, pull.changed);
             var failedPush = await applyCloudWrites(work.push, work.deleteCloud);
             var failedLocal = await applyLocalWrites(work.pull, work.deleteLocal);
 
@@ -433,6 +473,7 @@
                 if (!localMap.has(key) && !cloudMap.has(key) && !work.shadow[key]) delete shadow.entries[key];
             });
             shadow.initialized = true;
+            if (!failedPush.length && !failedLocal.length) shadow.revisions = pull.revisions;
             await saveShadow();
             setStatus({
                 state: failedPush.length || failedLocal.length ? 'error' : 'synced',
@@ -450,7 +491,8 @@
                 conflicts: work.conflicts,
                 failed: failedPush.length + failedLocal.length,
                 localCount: localMap.size,
-                cloudCount: cloudMap.size
+                cloudCount: cloudMap.size,
+                collectionsRead: pull.changed.length
             };
         } catch (error) {
             console.error('Sync pass failed:', error);
@@ -501,19 +543,46 @@
         return total;
     }
 
+    async function countCloudCollection(name) {
+        var query = cloudCollection(name);
+        try {
+            if (query && typeof query.count === 'function') {
+                var counted = await query.count().get();
+                return Number(counted.data().count) || 0;
+            }
+        } catch (error) {
+            console.warn('Unable to count ' + name + ' on the account:', error);
+        }
+        var map = new Map();
+        await readCollectionDocs(query, name, map);
+        var total = 0;
+        map.forEach(function (value, key) { if (isRecordDocument(name, value)) total += 1; });
+        return total;
+    }
+
     async function inspect() {
         var localMap = await readLocalAll();
-        var cloudMap = await readCloudAll();
         var localRecords = countRecords(localMap);
-        var cloudRecords = countRecords(cloudMap);
         var firstSync = !shadow.initialized || shadow.accountUid !== config.accountUid;
+        var cloudRecords = 0;
+        var cloudCollections = {};
+        // The question only matters when this device holds real records: an empty device
+        // adopts the account as it is. Counting is a cheap aggregation, not a document read.
+        if (firstSync && localRecords > 0) {
+            for (var index = 0; index < COUNTED_COLLECTIONS.length; index += 1) {
+                var name = COUNTED_COLLECTIONS[index];
+                var count = await countCloudCollection(name);
+                if (count) cloudCollections[name] = count;
+                cloudRecords += count;
+            }
+        }
         return {
             localCount: localMap.size,
-            cloudCount: cloudMap.size,
+            cloudCount: cloudRecords,
             localRecords: localRecords,
             cloudRecords: cloudRecords,
             localCollections: countByCollection(localMap),
-            cloudCollections: countByCollection(cloudMap),
+            cloudCollections: cloudCollections,
             hasShadow: Boolean(shadow.initialized) && shadow.accountUid === config.accountUid,
             needsDecision: firstSync && localRecords > 0 && cloudRecords > 0
         };
@@ -538,8 +607,13 @@
         return plan(new Map(Object.entries(localDocs || {})), new Map(Object.entries(cloudDocs || {})), mode || 'auto');
     }
 
-    function setShadowEntries(entries, accountUid) {
-        shadow = { accountUid: accountUid || config.accountUid, initialized: true, entries: entries || {} };
+    function setShadowEntries(entries, accountUid, revisions) {
+        shadow = {
+            accountUid: accountUid || config.accountUid,
+            initialized: true,
+            entries: entries || {},
+            revisions: revisions || {}
+        };
         return shadow;
     }
 
@@ -581,7 +655,14 @@
         localCheckTimer = setTimeout(function () {
             localCheckTimer = null;
             checkLocalChanges();
-        }, 1200);
+        }, 3000);
+    }
+
+    function bumpRevision(name) {
+        if (!name) return;
+        shadow.revisions = shadow.revisions || {};
+        shadow.revisions['revision_' + name] = revisionOf(shadow.revisions, name) + 1;
+        saveShadowSoon();
     }
 
     async function backupLocalSide() {
@@ -650,6 +731,9 @@
     function attachListeners() {
         detachListeners();
         if (!config.cloud) return;
+        // Cloud listeners on every collection cost one full read of each collection every
+        // time the app starts. The reconcile pass already compares revision counters and
+        // fetches only what moved, so the device copy is kept in step without them.
         if (config.local && typeof config.local.onLocalChange === 'function') {
             try {
                 localWatcher = config.local.onLocalChange(scheduleLocalCheck);
@@ -657,21 +741,7 @@
                 console.warn('Unable to watch the device copy for changes:', error);
             }
         }
-        ROOT_COLLECTIONS.forEach(function (name) {
-            try {
-                var unsubscribe = cloudCollection(name).onSnapshot(function (snapshot) {
-                    var changes = typeof snapshot.docChanges === 'function' ? snapshot.docChanges() : [];
-                    changes.forEach(function (change) {
-                        handleCloudChange(name, change);
-                    });
-                }, function (error) {
-                    console.warn('Cloud sync listener failed for ' + name + ':', error);
-                });
-                listeners.push(unsubscribe);
-            } catch (error) {
-                console.warn('Unable to watch ' + name + ' for cloud changes:', error);
-            }
-        });
+        running = true;
     }
 
     function detachListeners() {
@@ -692,16 +762,18 @@
         await loadShadow();
         var result = await reconcile('auto');
         attachListeners();
+        running = true;
         return result;
     }
 
     function stop() {
         detachListeners();
+        running = false;
         setStatus({ state: 'idle' });
     }
 
     function isRunning() {
-        return listeners.length > 0;
+        return running;
     }
 
     global.XMetalLocalSync = {
@@ -719,6 +791,7 @@
         status: statusSnapshot,
         hashData: hashData,
         planFor: planFor,
-        setShadowEntries: setShadowEntries
+        setShadowEntries: setShadowEntries,
+        bumpRevision: bumpRevision
     };
 })(window);

@@ -1194,7 +1194,18 @@
     // ------------------------------------------------------------ live data
 
     function subscribe() {
+        var subscribeUid = currentUid();
+        // Opening the customers section again, or coming back to the app, must not attach a
+        // second set of listeners: the existing ones are still live and already hold the data.
+        if (state.subscribedUid && state.subscribedUid === subscribeUid && state.unsubscribers.length) {
+            renderCustomers();
+            renderDebts();
+            renderSaleBlocks();
+            if (state.openCustomerId) renderCustomerDetail();
+            return;
+        }
         unsubscribe();
+        state.subscribedUid = subscribeUid;
         try {
             var customersUnsub = collection(CUSTOMERS).onSnapshot(function (snapshot) {
                 state.customers = snapshot.docs.filter(function (doc) {
@@ -1244,6 +1255,7 @@
     function unsubscribe() {
         state.unsubscribers.forEach(function (fn) { try { fn(); } catch (error) { /* ignore */ } });
         state.unsubscribers = [];
+        state.subscribedUid = '';
     }
 
     // ------------------------------------------------------------ UI markup

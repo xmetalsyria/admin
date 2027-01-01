@@ -339,10 +339,15 @@
 
     // ------------------------------------------------------------ data
 
-    async function loadMovements() {
+    async function loadMovements(force) {
+        // The screen is opened repeatedly; keep the last read for a minute instead of
+        // pulling the whole movement history again on every open.
+        if (!force && state.movementsLoaded && Date.now() - (state.movementsLoadedAt || 0) < 60000) return;
         state.loading = true;
         try {
             var snapshot = await collection(MOVEMENTS).limit(3000).get();
+            state.movementsLoaded = true;
+            state.movementsLoadedAt = Date.now();
             state.movements = snapshot.docs.map(function (doc) {
                 return Object.assign({ id: doc.id }, doc.data());
             }).filter(function (movement) {
@@ -355,11 +360,11 @@
         state.loading = false;
     }
 
-    async function refresh() {
+    async function refresh(force) {
         if (global.XMetalCustomers && typeof global.XMetalCustomers.refreshReceipts === 'function') {
             try { await global.XMetalCustomers.refreshReceipts(); } catch (error) { /* receipts stay as they are */ }
         }
-        await loadMovements();
+        await loadMovements(force);
         render();
     }
 

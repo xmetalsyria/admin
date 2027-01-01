@@ -887,6 +887,7 @@
         managedCategorySelection.clear();
         newCategoryProductSelection.clear();
         productElements.clear();
+        lastProductsRenderSignature = '';
         productVirtualItems = [];
         productVirtualHeights.clear();
         productVirtualStart = -1;
@@ -5989,11 +5990,17 @@
         try {
             var remoteVersions = await readServerSyncVersions(syncUid);
             if (!isCurrentAuthUser(syncUid)) return false;
-            var collectionsToRefresh = forceRefresh || !syncMetadataInitialized
-                ? primarySyncCollections()
-                : primarySyncCollections().filter(function (collection) {
-                    return syncVersionFor(collection, remoteVersions) !== syncVersionFor(collection, syncVersions);
-                });
+            // The account keeps one revision counter per collection in stats/_sync, bumped by
+            // every write. Reading that one small document is the whole cost of a refresh: a
+            // collection is fetched only when its revision differs from the copy this device
+            // already holds. forceRefresh skips the throttle above; it never forces a re-read.
+            // The very first load on this device has nothing to compare against, so it reads
+            // the account once. After that the stored revisions decide.
+            var firstLoad = !syncMetadataInitialized;
+            var collectionsToRefresh = primarySyncCollections().filter(function (collection) {
+                if (firstLoad) return true;
+                return syncVersionFor(collection, remoteVersions) !== syncVersionFor(collection, syncVersions);
+            });
             var reads = [];
             var collectionReads = [];
             var deferredCollections = Object.create(null);
@@ -6966,6 +6973,14 @@
             : 'لم نجد منتجات مطابقة لـ ' + highlightedTerm + ' ضمن جميع المنتجات.';
     }
 
+    function productCardSignature(item, searchTerm) {
+        var stock = number(item.quantity) || 0;
+        var categoryName = productCategoryName(item);
+        var productNote = String(item.note || '').trim();
+        var extraSalePrice = secondSalePrice(item);
+        return JSON.stringify([item.name, productNote, categoryName, categoriesEnabled, stock, item.purchasePrice, item.salePrice, extraSalePrice, currency.secondSalePriceEnabled, currency.secondSalePriceName, currency.secondSalePriceMode, currency.secondSalePricePercent, currency.secondaryCurrencyEnabled, currency.secondaryCurrencyName, currency.exchangeRate, currency.defaultPurchaseCurrency, currency.defaultSaleCurrency, currency.defaultPriceDisplayCurrency, item.location, searchTerm, Array.isArray(item.images) ? item.images.map(function (img) { return img && (img.localId || img.url) || (typeof img === 'string' ? img : ''); }).join('|') : '']);
+    }
+
     function renderProductCard(item, index, searchTerm) {
         var stock = number(item.quantity) || 0;
         var categoryName = productCategoryName(item);
@@ -6973,7 +6988,7 @@
         var rackLocation = helpers.formatRackLocation(item.location);
         var locationDisplay = rackLocation || (item.location ? 'موقع قديم يحتاج رقم رف' : 'غير محدد');
         var extraSalePrice = secondSalePrice(item);
-        var signature = JSON.stringify([item.name, productNote, categoryName, categoriesEnabled, stock, item.purchasePrice, item.salePrice, extraSalePrice, currency.secondSalePriceEnabled, currency.secondSalePriceName, currency.secondSalePriceMode, currency.secondSalePricePercent, currency.secondaryCurrencyEnabled, currency.secondaryCurrencyName, currency.exchangeRate, currency.defaultPurchaseCurrency, currency.defaultSaleCurrency, currency.defaultPriceDisplayCurrency, item.location, searchTerm, Array.isArray(item.images) ? item.images.map(function (img) { return img && (img.localId || img.url) || (typeof img === 'string' ? img : ''); }).join('|') : '']);
+        var signature = productCardSignature(item, searchTerm);
         var element = productElements.get(item.id);
         if (!element) {
             element = document.createElement('article');
@@ -7146,12 +7161,28 @@
         }
     }
 
+    var lastProductsRenderSignature = '';
+
+    function productsRenderSignature(searchTerm) {
+        var parts = [searchTerm, categoriesEnabled ? '1' : '0'];
+        for (var index = 0; index < productVirtualItems.length; index += 1) {
+            var item = productVirtualItems[index];
+            parts.push(item.id, productCardSignature(item, searchTerm));
+        }
+        return parts.join('\u0001');
+    }
+
     function renderProducts() {
         var searchTerm = $('productSearch').value;
         productVirtualItems = filterAndSortProducts(searchTerm);
         updateProductFilterCounts();
         updateSearchSummary(searchTerm, productVirtualItems.length);
         $('productsEmpty').hidden = productVirtualItems.length !== 0;
+        // Re-rendering an unchanged list throws away every card element, which reloads the
+        // product images and makes the grid flash. Only rebuild when something visible moved.
+        var signature = productsRenderSignature(searchTerm);
+        if (signature === lastProductsRenderSignature && $('productsGrid').children.length) return;
+        lastProductsRenderSignature = signature;
         renderProductVirtualWindow(true);
     }
 
@@ -15904,7 +15935,7 @@
         if (document.hidden) {
             saveUiState();
         } else if (authStateObserved && auth && auth.currentUser) {
-            applyAuthState(auth.currentUser, true);
+            applyAuthState(auth.currentUser, false);
         }
     });
     window.addEventListener('pagehide', saveUiState);
@@ -15947,6 +15978,7 @@
                 $('appShell').hidden = true;
                 setGuestTrialNoticeVisible(false);
                 showSplash();
+                lastSyncVersionCheckAt = 0;
             }
             activeAuthUid = currentUser.uid;
             authOverlayOpen = false;
@@ -15995,6 +16027,13 @@
                     var loadErrorMessage = error && error.message ? error.message : 'تعذر تحميل بيانات الحساب.';
                     setAppProblem(loadErrorMessage);
                     notify(loadErrorMessage);
+                    // Never leave the phone on an empty screen: show what the device already
+                    // holds and keep the problem notice on top of it.
+                    if (items.length || sales.length || categories.length) {
+                        renderProducts();
+                        renderHistory();
+                        $('appShell').hidden = false;
+                    }
                 }
             }
         } else if (authStateObserved || authStateResolved) {
@@ -16281,7 +16320,7 @@
             return;
         }
         if (auth && auth.currentUser) {
-            applyAuthState(auth.currentUser, true);
+            applyAuthState(auth.currentUser, false);
         }
     });
 
@@ -16331,6 +16370,27 @@
     });
 
     if ('serviceWorker' in navigator) {
+        var swReloadPending = false;
+        var lastSwReloadAt = 0;
+        try { lastSwReloadAt = Number(sessionStorage.getItem('xmSwReloadAt')) || 0; } catch (error) { /* ignore */ }
+        function aDialogIsOpen() {
+            return Boolean(document.querySelector('.modal-backdrop:not([hidden])'));
+        }
+        // A new service worker takes over with a different cache. If the page keeps running
+        // on the old files, scripts and styles come from two builds at once, which is what
+        // leaves the screen blank. Reload once into a single consistent build instead.
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (Date.now() - lastSwReloadAt < 15000) return;
+            try { sessionStorage.setItem('xmSwReloadAt', String(Date.now())); } catch (error) { /* ignore */ }
+            if (document.visibilityState === 'hidden' || !aDialogIsOpen()) {
+                window.location.reload();
+                return;
+            }
+            swReloadPending = true;
+        });
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden && swReloadPending) window.location.reload();
+        });
         navigator.serviceWorker.register('mob-admin-sw.js').catch(function () {});
     }
 

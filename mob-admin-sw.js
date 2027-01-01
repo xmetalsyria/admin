@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v739';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v740';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -36,18 +36,18 @@ const APP_SHELL = [
     './js/invoice-renderer.js?v=export-footer-bosranos-1',
     './js/purchase-order-helpers.js?v=purchase-order-currency-precision-3',
     './js/purchase-order-renderer.js?v=purchase-order-ux-5',
-    'js/mob-admin.js?v=purchase-display-1',
-    'js/customers.js?v=customer-rename-2',
-    'js/treasury.js?v=treasury-6',
+    'js/mob-admin.js?v=read-once-1',
+    'js/customers.js?v=read-once-1',
+    'js/treasury.js?v=read-once-1',
     './js/inventory-count.js?v=display-rule-3',
     './js/reports-helpers.js?v=reports-helpers-2',
-    './js/reports.js?v=display-rule-1',
+    './js/reports.js?v=read-once-1',
     './js/balance-verification.js?v=guest-history-1',
     './js/firebase-config.js?v=firebase-project-profit-zone-e03c6-1',
     './js/read-meter.js?v=read-meter-1',
     './js/guest-local-store.js?v=guest-inventory-sessions-1',
     'js/guest-local-store.js?v=payments-8',
-    'js/local-sync.js?v=payments-8',
+    'js/local-sync.js?v=read-once-1',
     './js/guest-local-store.js?v=reports-guest-store-1',
     './js/local-image-lifecycle.js?v=local-image-lifecycle-1',
     './js/firestore-online-writes.js?v=account-gate-removal-1',
@@ -231,7 +231,12 @@ self.addEventListener('fetch', event => {
         const cached = cache ? await cache.match(request).catch(() => null) : null;
         if (cached) return cached;
 
-        const updated = await updateCache;
+        let updated = await updateCache;
+        if (!updated && (request.mode === 'navigate' || request.destination === 'script' ||
+                request.destination === 'style')) {
+            // One retry: a single dropped request on a phone must not leave the app half loaded.
+            updated = await fetch(request).catch(() => null);
+        }
         if (updated) return updated;
 
         if (request.mode === 'navigate') {

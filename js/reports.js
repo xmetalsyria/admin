@@ -114,7 +114,51 @@
         return snapshot && typeof snapshot.data === 'function' ? snapshot.data() || {} : {};
     }
 
-    async function getCollection(name) {
+    var REVISIONS_KEY = 'xm-reports-revisions-v1';
+
+    function storedRevisions() {
+        try { return JSON.parse(localStorage.getItem(REVISIONS_KEY) || '{}') || {}; } catch (error) { return {}; }
+    }
+
+    function saveRevisions(revisions) {
+        try { localStorage.setItem(REVISIONS_KEY, JSON.stringify(revisions || {})); } catch (error) { /* ignore */ }
+    }
+
+    async function readAccountRevisions() {
+        try {
+            var snapshot = await currentCollection('stats').doc('_sync').get();
+            return snapshot.exists ? (snapshot.data() || {}) : {};
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function collectionRevision(revisions, name) {
+        if (!revisions) return null;
+        var value = Number(revisions['revision_' + name]);
+        return Number.isFinite(value) ? value : 0;
+    }
+
+    // One small revision document tells the report page whether its data moved since the
+    // last visit; unchanged collections come from the local Firestore cache instead of a
+    // full server read.
+    async function getCollection(name, revisions, stored) {
+        var unchanged = revisions && stored &&
+            collectionRevision(revisions, name) === collectionRevision(stored, name);
+        if (unchanged) {
+            try {
+                var cached = await currentCollection(name).get({ source: 'cache' });
+                if (cached && cached.docs.length) {
+                    return cached.docs.map(function (doc) {
+                        var data = dataSnapshotData(doc);
+                        data.id = doc.id;
+                        return data;
+                    });
+                }
+            } catch (error) {
+                console.warn('Unable to read the cached ' + name + ' for the report:', error);
+            }
+        }
         var snapshot;
         try {
             snapshot = await currentCollection(name).get({ source: 'server' });
@@ -133,9 +177,11 @@
         $('reportsLoading').hidden = false;
         $('reportsApp').hidden = true;
         try {
-            var salesPromise = getCollection('sales');
-            var itemsPromise = getCollection('items');
-            var categoriesPromise = getCollection('categories');
+            var revisions = await readAccountRevisions();
+            var stored = storedRevisions();
+            var salesPromise = getCollection('sales', revisions, stored);
+            var itemsPromise = getCollection('items', revisions, stored);
+            var categoriesPromise = getCollection('categories', revisions, stored);
             await loadCurrencyDisplay();
             var results = await Promise.all([salesPromise, itemsPromise, categoriesPromise]);
             if (generation !== authGeneration || !activeUser) return;
@@ -156,6 +202,7 @@
             var invoiceSummaries = sales.filter(function (sale) {
                 return sale.type === 'invoice';
             });
+            if (revisions) saveRevisions(revisions);
             var detailResults = await Promise.all(invoiceSummaries.map(function (sale) {
                 var reference = currentCollection('sales').doc('_detail_' + (sale.saleId || sale.id));
                 return reference.get({ source: 'server' }).catch(function () {
