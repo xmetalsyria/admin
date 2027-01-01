@@ -1414,7 +1414,7 @@
         '    <button class="close-button" data-xm-close="xmOpeningModal" type="button" aria-label="إغلاق">×</button>',
         '    <header class="xm-head"><div><p class="eyebrow">دين</p><h2 id="xmOpeningTitle">إضافة دين</h2></div></header>',
         '    <p class="xm-pay-customer" id="xmOpeningCustomer"></p>',
-        '    <p class="xm-opening-hint">لدين قديم من دفترك قبل استخدام التطبيق. يُضاف إلى رصيد الزبون وإجمالي الديون فقط، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
+        '    <p class="xm-opening-hint">دين قديم من دفترك قبل استخدام التطبيق. يُضاف إلى رصيد الزبون وإجمالي الديون فقط، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
         '    <form id="xmOpeningForm" class="xm-form" novalidate>',
         '      <div class="xm-amount-head">',
         '        <label for="xmOpeningAmount">المبلغ</label>',
