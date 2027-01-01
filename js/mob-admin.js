@@ -81,6 +81,40 @@
         companyProfile: function () { return accountCompanyProfile; },
         // The sales the app already has in memory (payment methods receipts).
         sales: function () { return sales; },
+        updateSalesCustomerName: function (customerId, customerName) {
+            var changed = false;
+            sales = sales.map(function (sale) {
+                if (!sale || String(sale.customerId || '') !== String(customerId) || sale.customerName === customerName) return sale;
+                changed = true;
+                return Object.assign({}, sale, { customerName: customerName });
+            });
+            Object.keys(salesInvoiceDetailsCache).forEach(function (saleId) {
+                var detail = salesInvoiceDetailsCache[saleId];
+                if (detail && String(detail.customerId || '') === String(customerId) && detail.customerName !== customerName) {
+                    detail.customerName = customerName;
+                    changed = true;
+                }
+            });
+            Object.keys(inventoryMonthReports).forEach(function (monthKey) {
+                var report = inventoryMonthReports[monthKey];
+                if (!report || !Array.isArray(report.sales)) return;
+                report.sales.forEach(function (sale) {
+                    if (sale && String(sale.customerId || '') === String(customerId) && sale.customerName !== customerName) {
+                        sale.customerName = customerName;
+                        changed = true;
+                    }
+                });
+            });
+            if (!changed) return;
+            salesHistoryStale = true;
+            saveCache();
+            renderHistory();
+            if (activeRecordsTab === 'sales' && $('historyModal') && !$('historyModal').hidden) {
+                loadSalesHistory(true).catch(function (error) {
+                    console.error('Unable to refresh sales after customer rename:', error);
+                });
+            }
+        },
         userName: function () { return accountProfile && accountProfile.displayName ? accountProfile.displayName : ''; }
     };
     // Keep existing counter document IDs so their saved sequences continue uninterrupted.
@@ -1042,6 +1076,34 @@
         if (mode === 'secondary') return secondaryPrice(secondaryValue) + ' ' + (secondaryName || secondaryCurrencyName());
         if (mode === 'both') return price(primaryAmount) + ' $ / ' + secondaryPrice(secondaryValue) + ' ' + (secondaryName || secondaryCurrencyName());
         return price(primaryAmount) + ' $';
+    }
+    function purchaseInvoiceSourceMode(record) {
+        if (record && record.currencyMode === 'secondary') return 'secondary';
+        if (record && record.currencyMode === 'primary') return 'primary';
+        return record && String(record.currencyNameAtEntry || '$') !== '$' ? 'secondary' : 'primary';
+    }
+    function purchaseInvoiceDisplayAmount(amount, sourceMode) {
+        if (amount === null || amount === undefined || (typeof amount === 'string' && !amount.trim())) return '—';
+        var value = number(amount);
+        if (value === null) return '—';
+        var mode = sourceMode === 'secondary' ? 'secondary' : 'primary';
+        var displayMode = secondaryCurrencyEnabled() ? effectiveCurrencyMode(currency.defaultPriceDisplayCurrency) : 'primary';
+        var rate = validExchangeRate(currency.exchangeRate);
+        var secondaryName = secondaryCurrencyName();
+        if (rate === null) {
+            if (mode === 'primary' && displayMode === 'primary') return price(value) + ' $';
+            if (mode === 'secondary' && displayMode === 'secondary') return secondaryPrice(value) + ' ' + secondaryName;
+            if (displayMode === 'primary') return '— $ (لا يوجد سعر صرف حالي)';
+            if (displayMode === 'secondary') return '— ' + secondaryName + ' (لا يوجد سعر صرف حالي)';
+            return mode === 'primary'
+                ? price(value) + ' $ / لا يوجد سعر صرف حالي'
+                : 'لا يوجد سعر صرف حالي / ' + secondaryPrice(value) + ' ' + secondaryName;
+        }
+        var primaryAmount = mode === 'secondary'
+            ? helpers.convertCurrencyToPrimary(value, 'secondary', rate)
+            : value;
+        if (primaryAmount === null || !Number.isFinite(primaryAmount)) return '—';
+        return formatCurrencyAmounts(primaryAmount, primaryAmount * rate, secondaryName);
     }
     function dailySalesTotalLabel(stats) {
         if (shouldShowMissingRateNotice() && stats.missingSalesRateCount) {
@@ -10320,6 +10382,9 @@
                         traderName: traderName || '',
                         totalPurchaseAmount: prepared.totalPurchaseAmount,
                         currencyNameAtEntry: prepared.currencyNameAtEntry,
+                        currencyMode: prepared.currencyMode,
+                        secondaryCurrencyNameAtEntry: prepared.secondaryCurrencyNameAtEntry,
+                        exchangeRateAtEntry: prepared.exchangeRateAtEntry,
                         productCount: prepared.products.length,
                         totalQuantity: totalQuantity,
                     }));
@@ -10564,17 +10629,13 @@
             var referenceImages = Array.isArray(invoice.referenceImages) ? invoice.referenceImages : [];
             var referenceImageOwner = { id: 'product-invoice-' + String(record.eventNumber || record.timestamp || 'unknown') };
             var rows = products.map(function (product) {
-                var productCurrency = product && product.purchaseCurrencyNameAtEntry
-                    ? String(product.purchaseCurrencyNameAtEntry)
-                    : product && product.purchaseCurrencyMode === 'secondary'
-                        ? String(invoice.secondaryCurrencyNameAtEntry || currencyName)
-                        : currencyName;
-                var amountLabel = String(productCurrency) === '$'
-                    ? money(product && product.purchasePrice) + ' $'
-                    : money(product && product.purchasePrice) + ' ' + String(productCurrency);
+                var productCurrencyMode = product && (product.purchaseCurrencyMode === 'secondary' ||
+                    (!product.purchaseCurrencyMode && product.purchaseCurrencyNameAtEntry && String(product.purchaseCurrencyNameAtEntry) !== '$'))
+                    ? 'secondary' : 'primary';
+                var amountLabel = purchaseInvoiceDisplayAmount(product && product.purchasePrice, productCurrencyMode);
                 return '<tr><td>' + esc(product && product.name || 'منتج') + '</td><td>' + esc(money(product && product.quantity)) + '</td><td>' + esc(amountLabel) + '</td></tr>';
             }).join('');
-            var exchangeRate = number(invoice.exchangeRateAtEntry);
+            var exchangeRate = validExchangeRate(invoice.exchangeRateAtEntry);
             var hasSecondaryPurchase = invoice.currencyMode === 'secondary' || products.some(function (product) {
                 return product && product.purchaseCurrencyMode === 'secondary';
             });
@@ -10596,9 +10657,7 @@
                 (referenceImagesMarkup ? '<div class="operations-log-product-invoice-images">' + referenceImagesMarkup + '</div>' : '') +
                 '<div class="operations-log-product-invoice-table-wrap"><table class="operations-log-product-invoice-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر الشراء</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
                 '<p class="operations-log-product-invoice-total">إجمالي الفاتورة: ' +
-                esc(currencyName === '$'
-                    ? money(invoice.totalPurchaseAmount) + ' $'
-                    : money(invoice.totalPurchaseAmount) + ' ' + currencyName) +
+                esc(purchaseInvoiceDisplayAmount(invoice.totalPurchaseAmount, purchaseInvoiceSourceMode(invoice))) +
                 '</p>' + exchangeMarkup + '</details>';
         }
         if (record.entity === 'accountSecurity') {
@@ -10751,11 +10810,9 @@
     function renderPurchaseInvoiceRecord(doc, sequenceNumber) {
         var record = doc.data() || {};
         purchaseInvoiceSummaries[doc.id] = record;
-        var amount = number(record.totalPurchaseAmount);
-        var totalLabel = amount === null ? '—' :
-            (String(record.currencyNameAtEntry || '$') === '$'
-                ? money(amount) + ' $'
-                : money(amount) + ' ' + String(record.currencyNameAtEntry));
+        var amount = record.totalPurchaseAmount === null || record.totalPurchaseAmount === undefined
+            ? null : number(record.totalPurchaseAmount);
+        var totalLabel = amount === null ? '—' : purchaseInvoiceDisplayAmount(amount, purchaseInvoiceSourceMode(record));
         var detailsAvailable = record.detailsAvailable !== false;
         var traderName = typeof record.traderName === 'string' ? record.traderName.trim() : '';
         var eventNumber = String(record.eventNumber || '').replace(/^ProductInvoice-/i, '').trim();
@@ -10809,6 +10866,12 @@
                         traderName: invoiceData && invoiceData.traderName || '',
                         totalPurchaseAmount: invoiceData ? number(invoiceData.totalPurchaseAmount) : null,
                         currencyNameAtEntry: invoiceData && invoiceData.currencyNameAtEntry || '$',
+                        currencyMode: invoiceData && invoiceData.currencyMode === 'secondary' ? 'secondary' :
+                            invoiceData && invoiceData.currencyMode === 'primary' ? 'primary' :
+                                invoiceData && invoiceData.currencyNameAtEntry && invoiceData.currencyNameAtEntry !== '$' ? 'secondary' : 'primary',
+                        secondaryCurrencyNameAtEntry: invoiceData && invoiceData.secondaryCurrencyNameAtEntry || '',
+                        exchangeRateAtEntry: invoiceData && invoiceData.exchangeRateAtEntry !== null && invoiceData.exchangeRateAtEntry !== undefined
+                            ? number(invoiceData.exchangeRateAtEntry) : null,
                         productCount: products.length,
                         totalQuantity: totalQuantity,
                         detailsAvailable: Boolean(invoiceData && Array.isArray(invoiceData.products)),
@@ -10816,9 +10879,7 @@
                     };
                     var totalLabel = invoiceSummary.totalPurchaseAmount === null
                         ? 'غير متاح'
-                        : (String(invoiceSummary.currencyNameAtEntry || '$') === '$'
-                            ? money(invoiceSummary.totalPurchaseAmount) + ' $'
-                            : money(invoiceSummary.totalPurchaseAmount) + ' ' + String(invoiceSummary.currencyNameAtEntry));
+                        : purchaseInvoiceDisplayAmount(invoiceSummary.totalPurchaseAmount, purchaseInvoiceSourceMode(invoiceSummary));
                     var operationDetails = 'الإجمالي: ' + totalLabel +
                         ' · عدد الأصناف: ' + money(invoiceSummary.productCount) +
                         ' · عدد القطع: ' + money(invoiceSummary.totalQuantity);
@@ -11397,15 +11458,17 @@
 
     function purchaseOrderFormatAmount(amount, rate, secondaryName, displayModeOverride) {
         var value = Number(amount) || 0;
-        var exchangeRate = validExchangeRate(rate);
+        var exchangeRate = validExchangeRate(currency.exchangeRate);
         var displayMode = displayModeOverride || (secondaryCurrencyEnabled() ? currency.defaultPriceDisplayCurrency : 'primary');
+        var secondaryLabel = secondaryCurrencyName();
         if (exchangeRate === null) {
             return displayMode === 'primary'
                 ? price(value) + ' $'
-                : price(value) + ' $ / لا يوجد سعر صرف محفوظ وقت الطلب';
+                : displayMode === 'secondary'
+                    ? 'لا يوجد سعر صرف حالي'
+                    : price(value) + ' $ / لا يوجد سعر صرف حالي';
         }
         var converted = secondaryPrice(value * exchangeRate);
-        var secondaryLabel = secondaryName || secondaryCurrencyName();
         if (displayMode === 'secondary') return converted + ' ' + secondaryLabel;
         if (displayMode === 'both') return price(value) + ' $ / ' + converted + ' ' + secondaryLabel;
         return price(value) + ' $';

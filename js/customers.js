@@ -1063,6 +1063,37 @@
 
     // ------------------------------------------------------------ customer CRUD
 
+    async function updateLinkedSalesCustomerNames(customerId, name) {
+        var snapshot;
+        try {
+            snapshot = await collection('sales').where('customerId', '==', customerId).get();
+        } catch (error) {
+            var readError = new Error('تم حفظ اسم الزبون وسجل العملية، لكن تعذر العثور على فواتير المبيعات المرتبطة. أعد حفظ بيانات الزبون بالاسم نفسه لإكمال التحديث.');
+            readError.cause = error;
+            throw readError;
+        }
+        var changed = snapshot.docs.filter(function (doc) {
+            return String((doc.data() || {}).customerName || '') !== name;
+        });
+        var updatedCount = 0;
+        for (var start = 0; start < changed.length; start += 400) {
+            var chunk = changed.slice(start, start + 400);
+            var batch = database().batch();
+            chunk.forEach(function (doc) { batch.update(doc.ref, { customerName: name }); });
+            try {
+                await batch.commit();
+                updatedCount += chunk.length;
+            } catch (error) {
+                var message = 'تم حفظ اسم الزبون وسجل العملية، لكن تعذر تحديث كل أسماء فواتير المبيعات المرتبطة (' +
+                    updatedCount + ' من ' + changed.length + ' عملية اكتملت). أعد حفظ بيانات الزبون بالاسم نفسه لإكمال التحديث.';
+                var syncError = new Error(message);
+                syncError.cause = error;
+                throw syncError;
+            }
+        }
+        return { matchedCount: snapshot.docs.length, updatedCount: updatedCount };
+    }
+
     async function saveCustomer(input) {
         var name = String(input.name || '').trim();
         if (!name) throw new Error('اسم الزبون إلزامي.');
@@ -1101,6 +1132,11 @@
                 beforeCustomer ? { name: beforeCustomer.name, phone: beforeCustomer.phone, address: beforeCustomer.address } : null,
                 { name: name, phone: payload.phone, address: payload.address }
             );
+            await updateLinkedSalesCustomerNames(savedId, name);
+            var context = ctx();
+            if (context && typeof context.updateSalesCustomerName === 'function') {
+                context.updateSalesCustomerName(savedId, name);
+            }
             return savedId;
         });
     }
