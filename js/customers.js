@@ -461,30 +461,119 @@
         }
     }
 
-    // Receipts per method are summed from the records themselves: sales carry what
-    // was taken at the counter (cash and the paid part of a partial sale), and the
-    // settlement movements carry what came in later. A sale that is not linked to
-    // a customer still went into a drawer, so sales are read directly.
-    function methodReceipts(methodId) {
-        var bucket = { primary: 0, secondary: 0 };
+    function saleRate(sale) {
+        return num(sale.exchangeRateAtSale) || displayCurrency().rate || 0;
+    }
+
+    // What a sale actually put in a drawer, in the currency the money sits in.
+    // paidAmount is stored in the currency of the sale itself; totalAmount is always
+    // stored in the primary currency, so it only becomes a secondary amount after the
+    // rate that was in force at the sale is applied.
+    function saleReceivedAmount(sale, currency) {
+        var saleCurrency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
+        var rate = saleRate(sale);
+        var paid = num(sale.paidAmount);
+        if (paid > 0) {
+            if (currency === saleCurrency) return roundAmount(currency, paid);
+            if (!rate) return 0;
+            return currency === 'secondary'
+                ? roundAmount('secondary', paid * rate)
+                : roundAmount('primary', paid / rate);
+        }
+        if (currency === 'secondary') return rate ? roundAmount('secondary', num(sale.totalAmount) * rate) : 0;
+        return roundAmount('primary', num(sale.totalAmount));
+    }
+
+    function receiptEntryTitle(movement) {
+        var kind = movement.kind || 'sale';
+        if (kind === 'payment') return 'تسديد دين';
+        if (kind === 'cancel') return 'إلغاء بيع';
+        var items = Array.isArray(movement.items) ? movement.items : [];
+        var first = items[0] && items[0].name ? String(items[0].name) : '';
+        if (!first) return 'بيع';
+        return items.length > 1
+            ? 'بيع: ' + first + ' و' + (items.length - 1) + ' أصناف'
+            : 'بيع: ' + first;
+    }
+
+    // One list of receipts, built from the records themselves: sales carry what was
+    // taken at the counter (cash and the paid part of a partial sale), and the
+    // settlement movements carry what came in later. A sale that is not linked to a
+    // customer still went into a drawer, so those sales are read directly. The balance
+    // and the treasury ledger both read this list, so they can never disagree.
+    function receiptEntries() {
+        var entries = [];
         var linked = {};
         (state.receiptMovements || []).forEach(function (movement) {
+            if (!movement) return;
             if (movement.saleId) linked[movement.saleId] = true;
-            if ((movement.methodId || '') !== methodId) return;
+            var kind = movement.kind || 'sale';
+            if (kind !== 'sale' && kind !== 'payment' && kind !== 'cancel') return;
+            var bucket = { primary: 0, secondary: 0 };
             movementReceived(movement, bucket);
+            CURRENCIES.forEach(function (currency) {
+                var amount = round2(bucket[currency]);
+                if (!amount) return;
+                entries.push({
+                    source: kind,
+                    reference: movement.saleId || movement.id || '',
+                    timestamp: num(movement.timestamp),
+                    methodId: movement.methodId || '',
+                    currency: currency,
+                    amount: amount,
+                    title: receiptEntryTitle(movement),
+                    customerId: movement.customerId || ''
+                });
+            });
         });
-        // A sale that never reached a customer account left no movement, but the
-        // money still entered a drawer, so those sales are counted directly.
         (state.receiptSales || []).forEach(function (sale) {
             if (!sale || sale.status === 'cancelled') return;
             if (sale.saleId && linked[sale.saleId]) return;
             if (sale.id && linked[sale.id]) return;
-            var id = sale.paymentMethodId || defaultPaymentMethodId();
-            if (id !== methodId) return;
             var type = sale.paymentType || 'cash';
             if (type !== 'cash') return;
-            var currency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
-            bucket[currency] += num(sale.totalAmount);
+            var saleCurrency = sale.saleCurrency === 'secondary' ? 'secondary' : 'primary';
+            var amount = saleReceivedAmount(sale, saleCurrency);
+            if (!amount) return;
+            entries.push({
+                source: 'sale',
+                reference: sale.saleId || sale.id || '',
+                timestamp: num(sale.timestamp),
+                methodId: sale.paymentMethodId || defaultPaymentMethodId(),
+                currency: saleCurrency,
+                amount: amount,
+                title: sale.itemName ? 'بيع: ' + sale.itemName : 'بيع',
+                customerId: sale.customerId || ''
+            });
+        });
+        return entries;
+    }
+
+    // The credit part of a sale never entered a drawer, but the shop still wants to
+    // see it next to the money movements, marked as not affecting the balance.
+    function debtEntries() {
+        var entries = [];
+        (state.receiptMovements || []).forEach(function (movement) {
+            if (!movement || (movement.kind || 'sale') !== 'sale') return;
+            var delta = round2(num(movement.balanceDelta));
+            if (!(delta > 0)) return;
+            var items = Array.isArray(movement.items) ? movement.items : [];
+            entries.push({
+                timestamp: num(movement.timestamp),
+                customerId: movement.customerId || '',
+                currency: movement.currency === 'secondary' ? 'secondary' : 'primary',
+                amount: delta,
+                title: items[0] && items[0].name ? 'بيع آجل: ' + items[0].name : 'بيع آجل'
+            });
+        });
+        return entries;
+    }
+
+    function methodReceipts(methodId) {
+        var bucket = { primary: 0, secondary: 0 };
+        receiptEntries().forEach(function (entry) {
+            if ((entry.methodId || '') !== methodId) return;
+            bucket[entry.currency] = round2(bucket[entry.currency] + entry.amount);
         });
         return bucket;
     }
@@ -2801,6 +2890,9 @@
         saveCustomer: saveCustomer,
         deleteCustomer: deleteCustomer,
         selection: state.selection,
+        receiptEntries: receiptEntries,
+        debtEntries: debtEntries,
+        customerNameById: customerName,
         saleSelectionValid: saleSelectionValid,
         resetSelection: resetSelection,
         customers: function () { return state.customers.slice(); },

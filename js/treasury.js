@@ -250,37 +250,141 @@
         }).join('');
     }
 
-    function movementTitle(movement) {
-        if (movement.type === 'transfer') return 'تحويل';
-        return 'سحب';
+    function methodName(id) {
+        var method = methodById(id);
+        return method ? method.name : '';
+    }
+
+    // Every record that moved money in or out of a drawer, derived from the same
+    // receipts list the balance uses, plus the two manual movements. The effects add
+    // up to the balance shown above, so the list explains the number instead of
+    // being a separate story.
+    function ledgerEntries() {
+        var entries = [];
+        if (global.XMetalCustomers && typeof global.XMetalCustomers.receiptEntries === 'function') {
+            global.XMetalCustomers.receiptEntries().forEach(function (entry) {
+                var customer = entry.customerId && global.XMetalCustomers.customerNameById
+                    ? global.XMetalCustomers.customerNameById(entry.customerId)
+                    : '';
+                entries.push({
+                    manual: false,
+                    kind: entry.source,
+                    timestamp: num(entry.timestamp),
+                    currency: entry.currency,
+                    effect: num(entry.amount),
+                    title: entry.title,
+                    detail: [methodName(entry.methodId), customer].filter(Boolean).join(' · '),
+                    note: ''
+                });
+            });
+        }
+        if (global.XMetalCustomers && typeof global.XMetalCustomers.debtEntries === 'function') {
+            global.XMetalCustomers.debtEntries().forEach(function (entry) {
+                var customer = entry.customerId && global.XMetalCustomers.customerNameById
+                    ? global.XMetalCustomers.customerNameById(entry.customerId)
+                    : '';
+                entries.push({
+                    manual: false,
+                    kind: 'debt',
+                    timestamp: num(entry.timestamp),
+                    currency: entry.currency,
+                    effect: 0,
+                    amount: num(entry.amount),
+                    title: entry.title,
+                    detail: [customer, 'دين — لا يؤثر على الرصيد'].filter(Boolean).join(' · '),
+                    note: ''
+                });
+            });
+        }
+        state.movements.forEach(function (movement) {
+            var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
+            var amount = Math.abs(num(movement.amount));
+            if (!amount) return;
+            if (movement.type === 'withdrawal') {
+                entries.push({
+                    manual: true,
+                    id: movement.id,
+                    kind: 'withdrawal',
+                    timestamp: num(movement.timestamp),
+                    currency: currency,
+                    effect: -amount,
+                    amount: amount,
+                    title: 'سحب',
+                    detail: methodName(movement.fromMethodId),
+                    note: movement.note || ''
+                });
+            } else if (movement.type === 'transfer') {
+                entries.push({
+                    manual: true,
+                    id: movement.id,
+                    kind: 'transfer',
+                    timestamp: num(movement.timestamp),
+                    currency: currency,
+                    effect: 0,
+                    amount: amount,
+                    title: 'تحويل',
+                    detail: methodName(movement.fromMethodId) + ' ← ' + methodName(movement.toMethodId),
+                    note: movement.note || ''
+                });
+            }
+        });
+        return entries.sort(function (left, right) { return num(right.timestamp) - num(left.timestamp); });
+    }
+
+    function entryEffectText(entry) {
+        if (entry.kind === 'transfer') return amountText(entry.currency, entry.amount);
+        if (entry.kind === 'debt') return amountText(entry.currency, entry.amount);
+        var sign = entry.effect < 0 ? '− ' : '+ ';
+        return sign + amountText(entry.currency, Math.abs(entry.effect));
+    }
+
+    function renderLogFoot(entries) {
+        var foot = el('xmTreasuryLogFoot');
+        if (!foot) return;
+        var net = { primary: 0, secondary: 0 };
+        entries.forEach(function (entry) {
+            if (!net[entry.currency] && net[entry.currency] !== 0) return;
+            net[entry.currency] = round2(net[entry.currency] + num(entry.effect));
+        });
+        var parts = CURRENCIES.filter(function (currency) {
+            return currency === 'primary' || currencySettings().enabled || Math.abs(net[currency]) > 0.004;
+        }).map(function (currency) {
+            return amountText(currency, net[currency]);
+        });
+        foot.innerHTML = '<span>مجموع الحركات</span><strong>' + escapeHtml(parts.join(' · ')) + '</strong>';
     }
 
     function renderMovements() {
         var host = el('xmTreasuryLog');
         if (!host) return;
-        var rows = state.movements.slice().sort(function (a, b) { return num(b.timestamp) - num(a.timestamp); }).slice(0, 40);
-        if (!rows.length) {
+        var entries = ledgerEntries();
+        if (!entries.length) {
             host.innerHTML = '<div class="xm-empty is-compact"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>' +
                 '<span>لا حركات بعد.</span></div>';
+            renderLogFoot(entries);
             return;
         }
-        host.innerHTML = rows.map(function (movement) {
-            var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
-            var from = methodById(movement.fromMethodId);
-            var to = methodById(movement.toMethodId);
-            var path = movement.type === 'transfer'
-                ? escapeHtml(from ? from.name : '—') + ' ← ' + escapeHtml(to ? to.name : '—')
-                : escapeHtml(from ? from.name : '—');
+        host.innerHTML = entries.slice(0, 60).map(function (entry) {
+            var effectClass = (entry.kind === 'transfer' || entry.kind === 'debt')
+                ? 'is-neutral'
+                : (entry.effect < 0 ? 'is-out' : 'is-in');
+            var meta = [entry.detail, entry.note].filter(Boolean).join(' · ');
             return '<article class="xm-movement-row">' +
                 '<div class="xm-movement-info">' +
-                '<strong>' + escapeHtml(movementTitle(movement)) + ' · ' + escapeHtml(amountText(currency, movement.amount)) + '</strong>' +
-                '<span>' + path + (movement.note ? ' · ' + escapeHtml(movement.note) : '') + '</span>' +
-                '<span class="xm-movement-time">' + escapeHtml(stamp(movement.timestamp)) + '</span>' +
+                '<strong>' + escapeHtml(entry.title) + '</strong>' +
+                (meta ? '<span>' + escapeHtml(meta) + '</span>' : '') +
+                '<span class="xm-movement-time">' + escapeHtml(stamp(entry.timestamp)) + '</span>' +
                 '</div>' +
-                '<button type="button" class="xm-method-delete xm-movement-delete" data-xm-treasury-delete="' + escapeHtml(movement.id) + '" aria-label="حذف الحركة">' +
-                '<i class="fas fa-trash" aria-hidden="true"></i></button>' +
+                '<div class="xm-movement-side">' +
+                '<strong class="xm-movement-effect ' + effectClass + '">' + escapeHtml(entryEffectText(entry)) + '</strong>' +
+                (entry.manual
+                    ? '<button type="button" class="xm-method-delete xm-movement-delete" data-xm-treasury-delete="' + escapeHtml(entry.id) + '" aria-label="حذف الحركة">' +
+                      '<i class="fas fa-trash" aria-hidden="true"></i></button>'
+                    : '') +
+                '</div>' +
                 '</article>';
         }).join('');
+        renderLogFoot(entries);
     }
 
     function renderForm() {
@@ -544,8 +648,9 @@
         '    <div class="xm-treasury-totals" id="xmTreasuryTotals"></div>',
         '    <div class="xm-account-list" id="xmTreasuryAccounts"></div>',
         '    <div id="xmTreasuryFormHost"></div>',
-        '    <div class="xm-treasury-log-head"><strong>حركات الخزينة</strong><span>آخر الحركات</span></div>',
+        '    <div class="xm-treasury-log-head"><strong>حركات الخزينة</strong><span>كل حركة أثّرت على الرصيد</span></div>',
         '    <div class="xm-treasury-log" id="xmTreasuryLog"></div>',
+        '    <div class="xm-treasury-log-foot" id="xmTreasuryLogFoot"></div>',
         '    </div>',
         '  </section>',
         '</div>'

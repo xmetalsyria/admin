@@ -650,3 +650,23 @@
     font-size: .78rem;
 }
 .xm-movement-delete:hover { opacity: 1; border-color: #e5484d; color: #e5484d; }
+
+/* treasury ledger: the effect of each movement, and the line that reconciles them */
+.xm-movement-side { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.xm-movement-effect { font-size: .84rem; font-weight: 800; white-space: nowrap; direction: ltr; }
+.xm-movement-effect.is-in { color: #1a7f37; }
+.xm-movement-effect.is-out { color: #c4314b; }
+.xm-movement-effect.is-neutral { color: var(--muted); }
+.xm-treasury-log-foot {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 12px 0 4px;
+    padding: 12px 14px;
+    border: 1px dashed var(--line);
+    border-radius: 16px;
+    background: var(--surface-2, rgba(255, 255, 255, .04));
+}
+.xm-treasury-log-foot span { font-size: .76rem; opacity: .7; }
+.xm-treasury-log-foot strong { font-size: .9rem; font-weight: 800; direction: ltr; }
