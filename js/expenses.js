@@ -267,20 +267,20 @@
         host.innerHTML = '<section class="xm-method-card">' +
             '<div class="xm-method-card-head"><strong>مصروف جديد</strong>' +
             '<span>يُدفع من حساب ويُنقص رصيده مباشرة.</span></div>' +
-            '<form id="xmExpenseForm" class="xm-method-form" novalidate>' +
-            '<div class="xm-method-fields">' +
-            '<label class="xm-field"><span>التاريخ</span>' +
-            '<input id="xmExpenseDate" type="date" value="' + escapeHtml(todayValue()) + '"></label>' +
-            '<label class="xm-field"><span>قيمة المصروف</span>' +
-            '<input id="xmExpenseAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off"></label>' +
-            '<label class="xm-field xm-field--wide"><span>الاسم</span>' +
+            '<form id="xmExpenseForm" class="xm-expense-form" novalidate>' +
+            '<div class="xm-expense-fields">' +
+            '<label class="xm-expense-field"><span>الاسم</span>' +
             '<input id="xmExpenseName" type="text" maxlength="80" autocomplete="off" placeholder="إيجار محل، فاتورة كهرباء..."></label>' +
-            '<label class="xm-field xm-field--wide"><span>الحساب المدفوع منه</span>' +
+            '<label class="xm-expense-field"><span>القيمة</span>' +
+            '<input id="xmExpenseAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off"></label>' +
+            '<label class="xm-expense-field"><span>التاريخ</span>' +
+            '<input id="xmExpenseDate" type="date" value="' + escapeHtml(todayValue()) + '"></label>' +
+            '<label class="xm-expense-field"><span>يُدفع من</span>' +
             '<select id="xmExpenseMethod">' + options + '</select></label>' +
-            '<label class="xm-field xm-field--wide"><span>ملاحظة (اختياري)</span>' +
+            '<label class="xm-expense-field"><span>ملاحظة (اختياري)</span>' +
             '<input id="xmExpenseNote" type="text" maxlength="80" autocomplete="off"></label>' +
             '</div>' +
-            '<button class="xm-primary-pill xm-method-submit" type="submit">' +
+            '<button class="xm-primary-pill xm-expense-submit" type="submit">' +
             '<i class="fas fa-receipt" aria-hidden="true"></i> تسجيل المصروف</button>' +
             '</form>' +
             '<p class="xm-error" id="xmExpenseError" role="alert"></p>' +
@@ -365,12 +365,12 @@
         '  <section class="modal xm-modal xm-modal--tall" role="dialog" aria-modal="true" aria-labelledby="xmExpensesTitle">',
         '    <button class="close-button" data-xm-close="xmExpensesModal" type="button" aria-label="إغلاق">×</button>',
         '    <div class="xm-body">',
-        '    <header class="xm-head"><div><p class="eyebrow">المدفوعات</p><h2 id="xmExpensesTitle">المصاريف</h2></div>',
-        '    <button class="xm-primary-pill" id="xmAddExpense" type="button"><i class="fas fa-plus" aria-hidden="true"></i> إضافة مصروف</button></header>',
+        '    <header class="xm-head"><div><p class="eyebrow">المدفوعات</p><h2 id="xmExpensesTitle">المصاريف</h2></div></header>',
         '    <p class="xm-methods-hint">كل مصروف يُدفع من حساب وينقص رصيده، ويظهر في حركات الخزينة.</p>',
+        '    <button class="xm-primary-pill xm-expense-add" id="xmAddExpense" type="button"><i class="fas fa-plus" aria-hidden="true"></i> إضافة مصروف</button>',
         '    <div id="xmExpenseFormHost"></div>',
         '    <div class="xm-treasury-log-head"><strong>سجل المصاريف</strong><span>الأحدث أولًا</span></div>',
-        '    <div class="xm-treasury-log" id="xmExpenseList"></div>',
+        '    <div class="xm-treasury-log xm-expense-list" id="xmExpenseList"></div>',
         '    <div class="xm-treasury-log-foot" id="xmExpenseFoot"></div>',
         '    </div>',
         '  </section>',
