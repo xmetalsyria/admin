@@ -7,6 +7,10 @@ exclude:
   - security-tests/
   - .github/
   - "*.md"
+  - firebase.json
+  - firestore.rules
+  - storage.rules
+  - firestore.indexes.json
   - Gemfile
   - Gemfile.lock
   - node_modules
