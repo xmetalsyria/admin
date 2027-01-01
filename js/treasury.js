@@ -278,24 +278,8 @@
                 });
             });
         }
-        if (global.XMetalCustomers && typeof global.XMetalCustomers.debtEntries === 'function') {
-            global.XMetalCustomers.debtEntries().forEach(function (entry) {
-                var customer = entry.customerId && global.XMetalCustomers.customerNameById
-                    ? global.XMetalCustomers.customerNameById(entry.customerId)
-                    : '';
-                entries.push({
-                    manual: false,
-                    kind: 'debt',
-                    timestamp: num(entry.timestamp),
-                    currency: entry.currency,
-                    effect: 0,
-                    amount: num(entry.amount),
-                    title: entry.title,
-                    detail: [customer, 'دين — لا يؤثر على الرصيد'].filter(Boolean).join(' · '),
-                    note: ''
-                });
-            });
-        }
+        // Only what actually moved money. A sale left on credit moves nothing here;
+        // it appears later, as a settlement line, when the customer pays.
         state.movements.forEach(function (movement) {
             var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
             var amount = Math.abs(num(movement.amount));
@@ -333,7 +317,6 @@
 
     function entryEffectText(entry) {
         if (entry.kind === 'transfer') return amountText(entry.currency, entry.amount);
-        if (entry.kind === 'debt') return amountText(entry.currency, entry.amount);
         var sign = entry.effect < 0 ? '− ' : '+ ';
         return sign + amountText(entry.currency, Math.abs(entry.effect));
     }
@@ -365,9 +348,7 @@
             return;
         }
         host.innerHTML = entries.slice(0, 60).map(function (entry) {
-            var effectClass = (entry.kind === 'transfer' || entry.kind === 'debt')
-                ? 'is-neutral'
-                : (entry.effect < 0 ? 'is-out' : 'is-in');
+            var effectClass = entry.kind === 'transfer' ? 'is-neutral' : (entry.effect < 0 ? 'is-out' : 'is-in');
             var meta = [entry.detail, entry.note].filter(Boolean).join(' · ');
             return '<article class="xm-movement-row">' +
                 '<div class="xm-movement-info">' +

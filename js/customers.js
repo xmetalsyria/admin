@@ -549,26 +549,6 @@
         return entries;
     }
 
-    // The credit part of a sale never entered a drawer, but the shop still wants to
-    // see it next to the money movements, marked as not affecting the balance.
-    function debtEntries() {
-        var entries = [];
-        (state.receiptMovements || []).forEach(function (movement) {
-            if (!movement || (movement.kind || 'sale') !== 'sale') return;
-            var delta = round2(num(movement.balanceDelta));
-            if (!(delta > 0)) return;
-            var items = Array.isArray(movement.items) ? movement.items : [];
-            entries.push({
-                timestamp: num(movement.timestamp),
-                customerId: movement.customerId || '',
-                currency: movement.currency === 'secondary' ? 'secondary' : 'primary',
-                amount: delta,
-                title: items[0] && items[0].name ? 'بيع آجل: ' + items[0].name : 'بيع آجل'
-            });
-        });
-        return entries;
-    }
-
     function methodReceipts(methodId) {
         var bucket = { primary: 0, secondary: 0 };
         receiptEntries().forEach(function (entry) {
@@ -2891,7 +2871,6 @@
         deleteCustomer: deleteCustomer,
         selection: state.selection,
         receiptEntries: receiptEntries,
-        debtEntries: debtEntries,
         customerNameById: customerName,
         saleSelectionValid: saleSelectionValid,
         resetSelection: resetSelection,
