@@ -670,3 +670,13 @@
 }
 .xm-treasury-log-foot span { font-size: .76rem; opacity: .7; }
 .xm-treasury-log-foot strong { font-size: .9rem; font-weight: 800; direction: ltr; }
+
+/* the equivalent of an account balance in the other currency (both-currencies mode) */
+.xm-account-equivalent {
+    display: block;
+    margin-top: 2px;
+    font-size: .72rem;
+    font-weight: 600;
+    opacity: .55;
+    direction: ltr;
+}

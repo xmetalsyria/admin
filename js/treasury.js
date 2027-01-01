@@ -191,28 +191,21 @@
 
     // ------------------------------------------------------------ render
 
-    function renderTotals(buckets) {
-        var host = el('xmTreasuryTotals');
-        if (!host) return;
-        var totals = totalsByCurrency(buckets);
-        var cards = CURRENCIES.filter(function (currency) {
-            return currency === 'primary' || currencySettings().enabled || Math.abs(totals[currency]) > 0.004;
-        }).map(function (currency) {
-            return '<div class="xm-treasury-total">' +
-                '<span>' + (currency === 'secondary' ? 'رصيد ' + escapeHtml(currencySettings().name) : 'رصيد الدولار') + '</span>' +
-                '<strong>' + escapeHtml(amountText(currency, totals[currency])) + '</strong>' +
-                '</div>';
-        }).join('');
-        host.innerHTML = cards;
+    function accountHoldsMoney(bucket) {
+        if (!bucket) return false;
+        return Math.abs(round2(bucket.primary)) > 0.004 || Math.abs(round2(bucket.secondary)) > 0.004;
     }
 
     function renderAccounts(buckets) {
         var host = el('xmTreasuryAccounts');
         if (!host) return;
-        var list = methods();
+        var allMethods = methods();
+        // An account with nothing in it is noise on this screen: only the ones that
+        // actually hold money are shown.
+        var list = allMethods.filter(function (method) { return accountHoldsMoney(buckets[method.id]); });
         if (!list.length) {
             host.innerHTML = '<div class="xm-empty is-compact"><i class="fas fa-wallet" aria-hidden="true"></i>' +
-                '<span>لا حسابات بعد. أضف طريقة دفع أولًا.</span></div>';
+                '<span>' + (allMethods.length ? 'لا حساب فيه رصيد حاليًا.' : 'لا حسابات بعد. أضف طريقة دفع أولًا.') + '</span></div>';
             return;
         }
         host.innerHTML = list.map(function (method) {
@@ -223,15 +216,15 @@
             var extra = Math.abs(round2(bucket[other])) > 0.004
                 ? '<span class="xm-account-extra">+ ' + escapeHtml(amountText(other, bucket[other])) + '</span>'
                 : '';
-            // The balance stays in the currency the money is actually in. When the app
-            // is set to show prices in the other currency, the equivalent is added
-            // underneath so no screen breaks the display rule.
+            // The balance stays in the currency the money is actually in. Only when the
+            // app is set to show both currencies is the equivalent added, small and faint,
+            // at the rate that is saved right now; without a rate nothing is invented.
             var settings = currencySettings();
             var displayMode = settings.enabled ? (settings.mode || 'primary') : 'primary';
-            if (settings.enabled && settings.rate > 0 && displayMode !== 'primary' && own === 'primary') {
-                extra += '<span class="xm-account-extra">≈ ' + escapeHtml(amountText('secondary', main * settings.rate)) + '</span>';
-            } else if (settings.enabled && settings.rate > 0 && displayMode === 'primary' && own === 'secondary') {
-                extra += '<span class="xm-account-extra">≈ ' + escapeHtml(amountText('primary', main / settings.rate)) + '</span>';
+            var equivalent = '';
+            if (settings.enabled && settings.rate > 0 && displayMode === 'both') {
+                var converted = own === 'primary' ? main * settings.rate : main / settings.rate;
+                equivalent = '<span class="xm-account-equivalent">≈ ' + escapeHtml(amountText(other, converted)) + '</span>';
             }
             var negative = main < -0.004;
             return '<article class="xm-account-card">' +
@@ -239,7 +232,7 @@
                 '<span>' + escapeHtml(method.type === 'bank' ? 'بنك' : method.type === 'wallet' ? 'محفظة إلكترونية' : 'نقدي') +
                 ' · ' + escapeHtml(unit(own)) + '</span></div>' +
                 '<div class="xm-account-balance' + (negative ? ' is-negative' : '') + '">' +
-                escapeHtml(amountText(own, main)) + extra + '</div></header>' +
+                escapeHtml(amountText(own, main)) + equivalent + extra + '</div></header>' +
                 '<div class="xm-account-actions">' +
                 '<button type="button" class="xm-account-action" data-xm-treasury-move="withdrawal" data-method="' + escapeHtml(method.id) + '">' +
                 '<i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i> سحب</button>' +
@@ -416,7 +409,6 @@
 
     function render() {
         var buckets = balances();
-        renderTotals(buckets);
         renderAccounts(buckets);
         renderMovements();
         renderForm();
@@ -626,7 +618,6 @@
         '    <div class="xm-body">',
         '    <header class="xm-head"><div><p class="eyebrow">الأرصدة</p><h2 id="xmTreasuryTitle">الخزينة</h2></div></header>',
         '    <p class="xm-methods-hint">رصيد كل حساب محسوب من المبيعات والسدادات ناقص السحوبات ومضافًا إليها التحويلات.</p>',
-        '    <div class="xm-treasury-totals" id="xmTreasuryTotals"></div>',
         '    <div class="xm-account-list" id="xmTreasuryAccounts"></div>',
         '    <div id="xmTreasuryFormHost"></div>',
         '    <div class="xm-treasury-log-head"><strong>حركات الخزينة</strong><span>كل حركة أثّرت على الرصيد</span></div>',
