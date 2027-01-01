@@ -1603,9 +1603,8 @@
             '  <div><span>السداد</span><strong class="is-paid">' + currencyLinesHtml(summary, 'paid') + '</strong></div>',
             '  <div class="is-strong"><span>الدين المتبقي</span><strong class="' + (hasDebt ? 'is-debt' : '') + '">' + currencyLinesHtml(summary, 'balance') + '</strong></div>',
             '</div>',
-            hasDebt && summary.oldestDebtAt
-                ? '<p class="xm-oldest">أقدم دين قائم منذ ' + formatDay(summary.oldestDebtAt) + '</p>'
-                : '',
+            '<p class="xm-oldest" id="xmOldestDebt"' + (hasDebt && summary.oldestDebtAt ? '' : ' hidden') + '>' +
+                (hasDebt && summary.oldestDebtAt ? 'أقدم دين قائم منذ ' + formatDay(summary.oldestDebtAt) : '') + '</p>',
             '<div class="xm-actions">',
             hasDebt
                 ? '  <button class="xm-action is-primary" data-xm-jump-settle="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تسجيل سداد</button>'
@@ -1634,6 +1633,34 @@
             return;
         }
         host.innerHTML = renderLedgerGroups();
+        renderOldestDebt();
+    }
+
+    // The oldest debt still open is read from the movements themselves, so a debt
+    // added later with an older date shows its real date instead of the day it was
+    // typed in.
+    function renderOldestDebt() {
+        var line = el('xmOldestDebt');
+        if (!line) return;
+        var customer = state.customers.find(function (entry) { return entry.id === state.openCustomerId; });
+        if (!customer) return;
+        var summary = normalizeSummary(customer.summary);
+        if (!hasAnyDebt(summary)) {
+            line.hidden = true;
+            line.textContent = '';
+            return;
+        }
+        var oldest = 0;
+        (state.ledger || []).forEach(function (movement) {
+            if (num(movement.balanceDelta) <= 0) return;
+            var stamp = num(movement.timestamp);
+            if (!stamp) return;
+            if (!oldest || stamp < oldest) oldest = stamp;
+        });
+        if (!oldest) oldest = summary.oldestDebtAt;
+        if (!oldest) { line.hidden = true; return; }
+        line.hidden = false;
+        line.textContent = 'أقدم دين قائم منذ ' + formatDay(oldest);
     }
 
     function ledgerCardHtml(movement) {
