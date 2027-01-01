@@ -143,12 +143,17 @@
     // One small revision document tells the report page whether its data moved since the
     // last visit; unchanged collections come from the local Firestore cache instead of a
     // full server read.
+    function boundedCollection(name, limit) {
+        var collection = currentCollection(name);
+        return limit ? collection.limit(limit) : collection;
+    }
+
     async function getCollection(name, revisions, stored, limit) {
         var unchanged = revisions && stored &&
             collectionRevision(revisions, name) === collectionRevision(stored, name);
         if (unchanged) {
             try {
-                var cached = await currentCollection(name).limit(limit || 100000).get({ source: 'cache' });
+                var cached = await boundedCollection(name, limit).get({ source: 'cache' });
                 if (cached && cached.docs.length) {
                     return cached.docs.map(function (doc) {
                         var data = dataSnapshotData(doc);
@@ -162,9 +167,9 @@
         }
         var snapshot;
         try {
-            snapshot = await currentCollection(name).limit(limit || 100000).get({ source: 'server' });
+            snapshot = await boundedCollection(name, limit).get({ source: 'server' });
         } catch (error) {
-            snapshot = await currentCollection(name).limit(limit || 100000).get();
+            snapshot = await boundedCollection(name, limit).get();
         }
         return snapshot.docs.map(function (doc) {
             var data = dataSnapshotData(doc);
