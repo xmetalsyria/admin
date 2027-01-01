@@ -183,6 +183,16 @@
         }
     }
 
+    async function ensureTreasuryData(force) {
+        if (global.XMetalTreasury && typeof global.XMetalTreasury.refresh === 'function') {
+            try {
+                await global.XMetalTreasury.refresh(Boolean(force));
+            } catch (error) {
+                console.error('Unable to refresh the treasury numbers:', error);
+            }
+        }
+    }
+
     function treasuryRefresh() {
         if (global.XMetalTreasury && typeof global.XMetalTreasury.refresh === 'function') {
             global.XMetalTreasury.refresh(true).catch(function () { /* the treasury keeps its last numbers */ });
@@ -298,6 +308,9 @@
         var currency = methodCurrencyOf(method);
         var amount = round2(num(el('xmExpenseAmount') ? el('xmExpenseAmount').value : 0));
         if (!(amount > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
+        // Money matters here, so the guard reads the records fresh rather than trusting
+        // numbers that may never have been loaded on this screen.
+        await ensureTreasuryData(true);
         var available = accountBalance(methodId, currency);
         if (amount > available + 0.005) {
             throw new Error('المبلغ أكبر من الرصيد المتاح في هذا الحساب (' + amountText(currency, available) + ').');
@@ -372,7 +385,9 @@
             var body = modal.querySelector('.xm-body');
             if (body) body.scrollTop = 0;
         }
-        return loadExpenses(true).then(render);
+        return loadExpenses(true)
+            .then(function () { return ensureTreasuryData(false); })
+            .then(render);
     }
 
     function bindForm() {
