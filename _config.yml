@@ -1,0 +1,16 @@
+# GitHub Pages publishes this repository with Jekyll. Only the app itself
+# belongs on the public site, so the test harness, the Cordova build, the
+# security tests and the notes are kept out of it.
+exclude:
+  - test/
+  - standalone/
+  - security-tests/
+  - .github/
+  - "*.md"
+  - Gemfile
+  - Gemfile.lock
+  - node_modules
+  - vendor/bundle/
+  - vendor/cache/
+  - vendor/gems/
+  - vendor/ruby/
