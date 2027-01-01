@@ -8,6 +8,7 @@ exclude:
   - .github/
   - "*.md"
   - firebase.json
+  - firebase.test.json
   - firestore.rules
   - storage.rules
   - firestore.indexes.json
