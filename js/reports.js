@@ -14,6 +14,7 @@
     var itemMap = Object.create(null);
     var categoryMap = Object.create(null);
     var activePeriod = 'week';
+    var allExpenses = [];
     var activeSort = 'quantity';
     var activeReportTab = 'overview';
     var searchText = '';
@@ -142,12 +143,12 @@
     // One small revision document tells the report page whether its data moved since the
     // last visit; unchanged collections come from the local Firestore cache instead of a
     // full server read.
-    async function getCollection(name, revisions, stored) {
+    async function getCollection(name, revisions, stored, limit) {
         var unchanged = revisions && stored &&
             collectionRevision(revisions, name) === collectionRevision(stored, name);
         if (unchanged) {
             try {
-                var cached = await currentCollection(name).get({ source: 'cache' });
+                var cached = await currentCollection(name).limit(limit || 100000).get({ source: 'cache' });
                 if (cached && cached.docs.length) {
                     return cached.docs.map(function (doc) {
                         var data = dataSnapshotData(doc);
@@ -161,9 +162,9 @@
         }
         var snapshot;
         try {
-            snapshot = await currentCollection(name).get({ source: 'server' });
+            snapshot = await currentCollection(name).limit(limit || 100000).get({ source: 'server' });
         } catch (error) {
-            snapshot = await currentCollection(name).get();
+            snapshot = await currentCollection(name).limit(limit || 100000).get();
         }
         return snapshot.docs.map(function (doc) {
             var data = dataSnapshotData(doc);
@@ -182,13 +183,17 @@
             var salesPromise = getCollection('sales', revisions, stored);
             var itemsPromise = getCollection('items', revisions, stored);
             var categoriesPromise = getCollection('categories', revisions, stored);
+            var expensesPromise = getCollection('customerMovements', revisions, stored, 3000);
             await loadCurrencyDisplay();
-            var results = await Promise.all([salesPromise, itemsPromise, categoriesPromise]);
+            var results = await Promise.all([salesPromise, itemsPromise, categoriesPromise, expensesPromise]);
             if (generation !== authGeneration || !activeUser) return;
 
             var sales = results[0];
             var items = results[1];
             var categories = results[2];
+            allExpenses = (results[3] || []).filter(function (movement) {
+                return movement && movement.recordType === 'accountMovement' && movement.type === 'expense';
+            });
             stockMetrics = helpers.inventoryMetrics(items);
             itemMap = Object.create(null);
             categoryMap = Object.create(null);
@@ -259,6 +264,35 @@
         return { start: range.start - duration, end: range.start - 1 };
     }
 
+    // Expenses are money that left an account in the period, in the currency it was
+    // paid in. Reports work in the primary currency, so a secondary expense is
+    // converted with the saved rate; without a rate it is reported, not converted.
+    function expenseTotalsInRange(range) {
+        var result = { primary: 0, secondary: 0, count: 0, complete: true };
+        allExpenses.forEach(function (expense) {
+            var stamp = Number(expense.timestamp) || 0;
+            if (stamp < range.start || stamp > range.end) return;
+            var amount = Math.abs(Number(expense.amount) || 0);
+            if (!amount) return;
+            result.count += 1;
+            if (expense.currency === 'secondary') {
+                if (currencyDisplay.enabled && currencyDisplay.rate > 0) result.primary += amount / currencyDisplay.rate;
+                else { result.secondary += amount; result.complete = false; }
+            } else {
+                result.primary += amount;
+            }
+        });
+        return result;
+    }
+
+    function expensesValueText(expenses) {
+        var text = formatMoney(expenses.primary);
+        if (!expenses.complete) {
+            text += ' + ' + secondaryText(expenses.secondary) + ' (بلا سعر صرف)';
+        }
+        return text;
+    }
+
     function linesInRange(range) {
         return allLines.filter(function (line) {
             return line.timestamp >= range.start && line.timestamp <= range.end;
@@ -272,15 +306,19 @@
             formatNumber(Math.abs(change)) + '%</span>';
     }
 
-    function renderKpis(current, previous, comparison) {
+    function renderKpis(current, previous, comparison, expenses) {
+        var net = current.profitKnown && expenses.complete ? current.profit - expenses.primary : null;
         var cards = [
             { label: 'إجمالي المبيعات', value: formatMoney(current.revenue), icon: 'fa-sack-dollar', color: '#2563eb', glow: 'rgba(59, 130, 246, .10)', change: comparison.revenue, detail: 'نسبة التغير عن الفترة السابقة' },
-            { label: 'صافي الربح', value: current.profitKnown ? formatMoney(current.profit) : 'غير مكتمل', icon: 'fa-chart-line', color: '#0f766e', glow: 'rgba(20, 184, 166, .11)', change: comparison.profit, detail: 'ربح الفترة الحالية' },
+            { label: 'ربح المبيعات', value: current.profitKnown ? formatMoney(current.profit) : 'غير مكتمل', icon: 'fa-chart-line', color: '#0f766e', glow: 'rgba(20, 184, 166, .11)', change: comparison.profit, detail: 'الربح قبل المصاريف' },
+            { label: 'مجموع المصاريف', value: expensesValueText(expenses), icon: 'fa-receipt', color: '#b45309', glow: 'rgba(180, 83, 9, .10)', change: null, detail: formatNumber(expenses.count) + ' مصروف في الفترة' },
+            { label: 'صافي الربح بعد المصاريف', value: net === null ? 'غير مكتمل' : formatMoney(net), icon: 'fa-wallet', color: '#0e7490', glow: 'rgba(14, 116, 144, .10)', change: null, detail: 'ربح المبيعات ناقص المصاريف' },
             { label: 'هامش الربح', value: current.margin === null ? 'غير متاح' : formatNumber(current.margin) + '%', icon: 'fa-percent', color: '#7c3aed', glow: 'rgba(124, 58, 237, .10)', change: null, detail: 'الربح من إجمالي المبيعات' },
             { label: 'عدد الوحدات', value: formatNumber(current.quantity), icon: 'fa-boxes-stacked', color: '#d97706', glow: 'rgba(217, 119, 6, .10)', change: comparison.quantity, detail: 'الكمية المباعة' },
             { label: 'عدد العمليات', value: formatNumber(current.transactions), icon: 'fa-receipt', color: '#e11d48', glow: 'rgba(225, 29, 72, .09)', change: comparison.transactions, detail: 'فواتير ومبيعات منفصلة' },
             { label: 'متوسط العملية', value: formatMoney(current.transactions ? current.revenue / current.transactions : 0), icon: 'fa-calculator', color: '#0891b2', glow: 'rgba(8, 145, 178, .10)', change: null, detail: 'متوسط قيمة كل عملية' }
         ];
+        renderProfitReconcile(current, expenses);
         $('reportsKpis').innerHTML = cards.map(function (card) {
             return '<article class="reports-kpi" style="--kpi-color:' + card.color + ';--kpi-glow:' + card.glow + '">' +
                 '<div class="reports-kpi-head"><span>' + card.label + '</span><span class="reports-kpi-icon"><i class="fas ' + card.icon + '" aria-hidden="true"></i></span></div>' +
@@ -288,6 +326,18 @@
                 '<div class="reports-kpi-footer">' + (card.change === null ? '' : changeMarkup(card.change)) + '<span>' + card.detail + '</span></div>' +
                 '</article>';
         }).join('');
+    }
+
+    function renderProfitReconcile(current, expenses) {
+        var host = $('reportsProfitReconcile');
+        if (!host) return;
+        var net = current.profitKnown && expenses.complete ? current.profit - expenses.primary : null;
+        host.innerHTML = '<span>ربح المبيعات</span><strong>' + (current.profitKnown ? formatMoney(current.profit) : 'غير مكتمل') + '</strong>' +
+            '<span class="reports-reconcile-sign">−</span>' +
+            '<span>مجموع المصاريف</span><strong>' + expensesValueText(expenses) + '</strong>' +
+            '<span class="reports-reconcile-sign">=</span>' +
+            '<span>صافي الربح بعد المصاريف</span><strong class="' + (net !== null && net < 0 ? 'reports-profit-negative' : 'reports-profit-positive') + '">' +
+            (net === null ? 'غير مكتمل' : formatMoney(net)) + '</strong>';
     }
 
     function renderInventoryMetrics(metrics) {
@@ -532,7 +582,7 @@
 
         activeDateRows = daily;
         activeProductRows = products;
-        renderKpis(current, previous, comparison);
+        renderKpis(current, previous, comparison, expenseTotalsInRange(range));
         renderInventoryMetrics(stockMetrics);
         renderDataQuality(current);
         drawTrend(daily);

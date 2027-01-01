@@ -18,8 +18,17 @@
         expenses: [],
         loading: false,
         loadedAt: 0,
-        formOpen: false
+        formOpen: false,
+        period: 'all'
     };
+
+    var PERIODS = [
+        { key: 'today', label: 'اليوم' },
+        { key: 'week', label: '7 أيام' },
+        { key: 'month', label: 'الشهر' },
+        { key: 'year', label: 'السنة' },
+        { key: 'all', label: 'الكل' }
+    ];
 
     function ctx() {
         return global.xmetalContext || null;
@@ -137,6 +146,26 @@
         return bucket ? round2(bucket[currency]) : 0;
     }
 
+    function periodRange(period) {
+        var end = new Date();
+        end.setHours(23, 59, 59, 999);
+        var start = new Date(end);
+        if (period === 'today') start = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+        else if (period === 'week') start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
+        else if (period === 'month') start = new Date(end.getFullYear(), end.getMonth(), 1);
+        else if (period === 'year') start = new Date(end.getFullYear(), 0, 1);
+        else start = new Date(0);
+        return { start: start.getTime(), end: end.getTime() };
+    }
+
+    function filteredExpenses() {
+        var range = periodRange(state.period);
+        return state.expenses.filter(function (expense) {
+            var stamp = num(expense.timestamp);
+            return stamp >= range.start && stamp <= range.end;
+        });
+    }
+
     function todayValue() {
         var now = new Date();
         var month = String(now.getMonth() + 1);
@@ -202,9 +231,19 @@
     // ------------------------------------------------------------ render
 
     function expenseRows() {
-        return state.expenses.slice().sort(function (left, right) {
+        return filteredExpenses().sort(function (left, right) {
             return num(right.timestamp) - num(left.timestamp);
         });
+    }
+
+    function renderPeriodPicker() {
+        var host = el('xmExpensePeriod');
+        if (!host) return;
+        host.innerHTML = PERIODS.map(function (period) {
+            return '<button type="button" data-xm-expense-period="' + period.key + '"' +
+                (state.period === period.key ? ' class="is-active" aria-pressed="true"' : ' aria-pressed="false"') +
+                '>' + period.label + '</button>';
+        }).join('');
     }
 
     function renderList() {
@@ -315,6 +354,7 @@
     }
 
     function render() {
+        renderPeriodPicker();
         renderForm();
         renderList();
     }
@@ -398,6 +438,7 @@
         '    <button class="xm-primary-pill xm-expense-add" id="xmAddExpense" type="button"><i class="fas fa-plus" aria-hidden="true"></i> إضافة مصروف</button>',
         '    <div id="xmExpenseFormHost"></div>',
         '    <div class="xm-treasury-log-head"><strong>سجل المصاريف</strong><span>الأحدث أولًا</span></div>',
+        '    <div class="xm-expense-period" id="xmExpensePeriod" role="group" aria-label="الفترة الزمنية"></div>',
         '    <div class="xm-treasury-log xm-expense-list" id="xmExpenseList"></div>',
         '    <div class="xm-treasury-log-foot" id="xmExpenseFoot"></div>',
         '    </div>',
@@ -459,6 +500,12 @@
         var modal = el('xmExpensesModal');
         if (!modal) return;
         modal.addEventListener('click', function (event) {
+            var periodButton = event.target.closest('[data-xm-expense-period]');
+            if (periodButton) {
+                state.period = periodButton.getAttribute('data-xm-expense-period');
+                render();
+                return;
+            }
             var closer = event.target.closest('[data-xm-close]');
             if (closer) {
                 modal.hidden = true;

@@ -544,3 +544,21 @@
     .reports-search { width: 100%; }
     .reports-bar-row { grid-template-columns: 86px minmax(70px, 1fr) 70px; }
 }
+
+/* gross profit, period expenses and the net that follows from them */
+.reports-profit-reconcile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    font-size: .8rem;
+    line-height: 1.7;
+}
+.reports-profit-reconcile span { color: var(--muted); }
+.reports-profit-reconcile strong { font-weight: 800; direction: ltr; }
+.reports-profit-reconcile .reports-reconcile-sign { color: var(--muted); font-weight: 800; }
