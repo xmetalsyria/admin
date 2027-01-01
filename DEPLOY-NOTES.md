@@ -71,3 +71,20 @@ Fix (needs a token with `workflow` scope to push, kept in
 Until that lands, after each deploy check `reports.html` and
 `inventory-count.html`; if they 404, re-run the `pages build and deployment` run
 for the same commit so the complete site is deployed last.
+
+## Signing keys
+
+The repository must never carry a signing key. `standalone/keystore/debug.keystore`
+was committed by mistake on 2026-12-31 and removed from the whole history on
+2027-01-01; its certificate was `CN=Android Debug`, SHA-256
+49:A0:CB:9A:F2:CB:8A:AA:55:24:37:05:39:C6:98:B9:91:17:2D:E3:9A:BB:62:05:21:89:52:ED:44:D8:8D:38,
+and a build signed with it (standalone/build/idara-standalone.apk) had been sent
+to the phone, so that key is treated as burned.
+
+Rules for every future standalone APK:
+- generate a fresh release keystore for the build, keep it in the vault, never in
+  the repo, never in a chat message;
+- the build signs with that vaulted key, and the APK is delivered as a file, not
+  committed;
+- `standalone/keystore/`, `*.keystore` and `*.jks` are in .gitignore so an
+  accidental add fails loudly instead of publishing a key.

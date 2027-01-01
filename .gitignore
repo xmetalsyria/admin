@@ -1,3 +1,8 @@
 test/node_modules/
 test/shots/
 test/package-lock.json
+
+# signing keys never belong in the repository
+standalone/keystore/
+*.keystore
+*.jks
