@@ -49,6 +49,10 @@
         openingCurrency: 'primary',
         openingKind: 'cash',
         openingItems: [],
+        moveEditId: '',
+        moveEditKind: 'cash',
+        moveEditItems: [],
+        moveEditCurrency: 'primary',
         unsubscribers: [],
         selection: {
             invoice: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' },
@@ -1411,37 +1415,57 @@
         '  </section>',
         '</div>',
 
+        '<div class="modal-backdrop xm-backdrop" id="xmMoveEditModal" hidden>',
+        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmMoveEditTitle">',
+        '    <button class="close-button" data-xm-close="xmMoveEditModal" type="button" aria-label="إغلاق">×</button>',
+        '    <header class="xm-head"><div><p class="eyebrow">تعديل</p><h2 id="xmMoveEditTitle">تعديل الحركة</h2></div></header>',
+        '    <p class="xm-pay-customer" id="xmMoveEditCustomer"></p>',
+        '    <div id="xmMoveEditBody"></div>',
+        '  </section>',
+        '</div>',
+
         '<div class="modal-backdrop xm-backdrop" id="xmOpeningModal" hidden>',
-        '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmOpeningTitle">',
+        '  <section class="modal xm-modal xm-modal--form" role="dialog" aria-modal="true" aria-labelledby="xmOpeningTitle">',
         '    <button class="close-button" data-xm-close="xmOpeningModal" type="button" aria-label="إغلاق">×</button>',
         '    <header class="xm-head"><div><p class="eyebrow">دين</p><h2 id="xmOpeningTitle">إضافة دين</h2></div></header>',
         '    <p class="xm-pay-customer" id="xmOpeningCustomer"></p>',
-        '    <p class="xm-opening-hint">دين على الزبون: مبلغ أقرضته إياه، أو مشتريات أخذها بالدين. يُضاف إلى رصيد الزبون وإجمالي الديون فقط، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
-        '    <form id="xmOpeningForm" class="xm-form" novalidate>',
-        '      <span class="xm-opening-label">نوع الدين</span>',
-        '      <div class="xm-opening-kinds" id="xmOpeningKinds" role="group" aria-label="نوع الدين">',
-        '        <button type="button" data-xm-debt-kind="cash" class="is-active" aria-pressed="true">نقدي</button>',
-        '        <button type="button" data-xm-debt-kind="purchases" aria-pressed="false">مشتريات</button>',
-        '      </div>',
-        '      <div class="xm-amount-head">',
-        '        <label for="xmOpeningAmount">المبلغ</label>',
-        '        <button type="button" class="xm-currency-switch" id="xmOpeningCurrencyToggle" hidden aria-label="تبديل عملة الدين" title="تبديل عملة الدين">',
-        '          <i class="fas fa-right-left" aria-hidden="true"></i><span id="xmOpeningCurrencyLabel">$</span>',
-        '        </button>',
-        '      </div>',
-        '      <input id="xmOpeningAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
-        '      <section class="xm-opening-items" id="xmOpeningItems" hidden>',
-        '        <div class="xm-opening-items-head"><span>الأصناف</span><span id="xmOpeningItemsTotal"></span></div>',
-        '        <div class="xm-opening-item-rows" id="xmOpeningItemRows"></div>',
-        '        <button type="button" class="xm-opening-add-item" id="xmOpeningAddItem">',
+        '    <form id="xmOpeningForm" class="xm-form xm-form--sections" novalidate>',
+        '      <section class="xm-form-section">',
+        '        <span class="xm-form-label">نوع الدين</span>',
+        '        <div class="xm-opening-kinds" id="xmOpeningKinds" role="group" aria-label="نوع الدين">',
+        '          <button type="button" data-xm-debt-kind="cash" class="is-active" aria-pressed="true">نقدي</button>',
+        '          <button type="button" data-xm-debt-kind="purchases" aria-pressed="false">مشتريات</button>',
+        '        </div>',
+        '        <p class="xm-form-hint" id="xmOpeningKindHint">مبلغ أقرضته للزبون.</p>',
+        '      </section>',
+        '      <section class="xm-form-section">',
+        '        <div class="xm-form-section-head">',
+        '          <label class="xm-form-label" for="xmOpeningAmount">المبلغ <span class="xm-form-unit" id="xmOpeningAmountUnit"></span></label>',
+        '          <button type="button" class="xm-currency-switch" id="xmOpeningCurrencyToggle" hidden aria-label="تبديل عملة الدين" title="تبديل عملة الدين">',
+        '            <i class="fas fa-right-left" aria-hidden="true"></i><span id="xmOpeningCurrencyLabel">$</span>',
+        '          </button>',
+        '        </div>',
+        '        <input id="xmOpeningAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
+        '      </section>',
+        '      <section class="xm-form-section" id="xmOpeningItems" hidden>',
+        '        <div class="xm-form-section-head">',
+        '          <span class="xm-form-label">الأصناف</span>',
+        '          <span class="xm-form-unit" id="xmOpeningItemsTotal"></span>',
+        '        </div>',
+        '        <div id="xmOpeningItemRows" class="xm-item-rows"></div>',
+        '        <button type="button" class="xm-item-add" id="xmOpeningAddItem">',
         '          <i class="fas fa-plus" aria-hidden="true"></i> إضافة صنف</button>',
         '      </section>',
-        '      <label for="xmOpeningDate">التاريخ</label>',
-        '      <input id="xmOpeningDate" type="date">',
-        '      <label for="xmOpeningNote">ملاحظة <span class="xm-optional">اختياري</span></label>',
-        '      <input id="xmOpeningNote" type="text" maxlength="200" placeholder="مثال: دفتر قديم" autocomplete="off">',
+        '      <section class="xm-form-section">',
+        '        <label class="xm-form-label" for="xmOpeningDate">التاريخ</label>',
+        '        <input id="xmOpeningDate" type="date">',
+        '        <label class="xm-form-label" for="xmOpeningNote">ملاحظة <span class="xm-form-unit">اختياري</span></label>',
+        '        <input id="xmOpeningNote" type="text" maxlength="200" placeholder="مثال: دفتر قديم" autocomplete="off">',
+        '      </section>',
         '      <p class="xm-error" id="xmOpeningError" role="alert"></p>',
-        '      <button class="primary-button" type="submit">إضافة الدين</button>',
+        '      <div class="xm-form-actions">',
+        '        <button class="primary-button" type="submit">إضافة الدين</button>',
+        '      </div>',
         '    </form>',
         '  </section>',
         '</div>',
@@ -1762,8 +1786,31 @@
                     : '',
                 movement.note ? '  <p class="xm-ledger-note">' + escapeHtml(movement.note) + '</p>' : '',
                 '  <footer class="xm-ledger-foot"><span>الرصيد بعدها</span><strong>' + balanceText + '</strong></footer>',
+                ledgerActionsHtml(movement),
                 '</article>'
             ].join('');
+    }
+
+    // Every movement carries its own controls. A manual debt or a payment is
+    // edited and deleted right here; a sale is edited and cancelled in the records
+    // screen, where stock, invoice numbering and the drawer are handled together,
+    // and a cancellation record has nothing to edit.
+    function ledgerActionsHtml(movement) {
+        var kind = movement.kind || 'sale';
+        var buttons = [];
+        if (kind === 'opening' || kind === 'payment') {
+            if (kind === 'opening' || !movement.appliedCurrency) {
+                buttons.push('<button type="button" class="xm-ledger-action" data-xm-move-edit="' + escapeHtml(movement.id) + '">' +
+                    '<i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>');
+            }
+            buttons.push('<button type="button" class="xm-ledger-action is-danger" data-xm-move-delete="' + escapeHtml(movement.id) + '">' +
+                '<i class="fas fa-trash" aria-hidden="true"></i> حذف</button>');
+        } else if (kind === 'sale') {
+            buttons.push('<button type="button" class="xm-ledger-action" data-xm-move-records="' + escapeHtml(movement.id) + '">' +
+                '<i class="fas fa-pen-to-square" aria-hidden="true"></i> تعديل أو إلغاء من السجلات</button>');
+        }
+        if (!buttons.length) return '';
+        return '  <div class="xm-ledger-actions">' + buttons.join('') + '</div>';
     }
 
     // Movements are grouped into debt cycles: everything since the last full
@@ -2013,9 +2060,20 @@
     function renderOpeningForm() {
         var toggle = el('xmOpeningCurrencyToggle');
         var label = el('xmOpeningCurrencyLabel');
+        var unit = el('xmOpeningAmountUnit');
         var settings = displayCurrency();
+        var current = openingFormCurrency();
         if (toggle) toggle.hidden = !settings.enabled;
-        if (label) label.textContent = openingFormCurrency() === 'secondary' ? settings.name : '$';
+        if (label) label.textContent = current === 'secondary' ? settings.name : '$';
+        if (unit) unit.textContent = currencyUnit(current);
+    }
+
+    function renderOpeningKindHint() {
+        var hint = el('xmOpeningKindHint');
+        if (!hint) return;
+        hint.textContent = state.openingKind === 'purchases'
+            ? 'بضاعة أخذها الزبون بالدين. أضف الأصناف وأسعارها.'
+            : 'مبلغ أقرضته للزبون.';
     }
 
     function openingItemsTotal() {
@@ -2034,12 +2092,12 @@
         if (!state.openingItems.length) state.openingItems = [{ name: '', price: '' }];
         if (rows) {
             rows.innerHTML = state.openingItems.map(function (item, index) {
-                return '<div class="xm-opening-item">' +
-                    '<input class="xm-opening-item-name" data-item-name="' + index + '" type="text" maxlength="80" ' +
+                return '<div class="xm-item-row">' +
+                    '<input class="xm-item-name" data-item-name="' + index + '" type="text" maxlength="80" ' +
                         'placeholder="اسم الصنف" value="' + escapeHtml(item.name || '') + '" autocomplete="off">' +
-                    '<input class="xm-opening-item-price" data-item-price="' + index + '" type="number" min="0" step="0.01" ' +
+                    '<input class="xm-item-price" data-item-price="' + index + '" type="number" min="0" step="0.01" ' +
                         'inputmode="decimal" dir="ltr" placeholder="0" value="' + escapeHtml(item.price === 0 || item.price ? String(item.price) : '') + '">' +
-                    '<button type="button" class="xm-opening-item-remove" data-xm-remove-item="' + index + '" aria-label="حذف الصنف">×</button>' +
+                    '<button type="button" class="xm-item-remove" data-xm-remove-item="' + index + '" aria-label="حذف الصنف">×</button>' +
                     '</div>';
             }).join('');
         }
@@ -2058,6 +2116,7 @@
                 button.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
         }
+        renderOpeningKindHint();
         renderOpeningItems();
     }
 
@@ -2144,6 +2203,218 @@
             timestamp: num(timestamp) || Date.now(),
             createdAt: Date.now()
         });
+    }
+
+    // ------------------------------------------------------ movement editing
+
+    function movementById(id) {
+        return (state.ledger || []).filter(function (entry) { return entry.id === id; })[0] || null;
+    }
+
+    function moveEditTimestamp() {
+        var value = el('xmMoveDate').value;
+        if (!value) return Date.now();
+        var today = new Date().toISOString().slice(0, 10);
+        if (value === today) return Date.now();
+        var parsed = Date.parse(value + 'T12:00:00');
+        return Number.isFinite(parsed) ? parsed : Date.now();
+    }
+
+    function moveItemRowsHtml(items) {
+        var rows = items && items.length ? items : [{ name: '', price: '' }];
+        return rows.map(function (item, index) {
+            return '<div class="xm-item-row">' +
+                '<input type="text" class="xm-item-name" data-move-item-name="' + index + '" maxlength="80" placeholder="اسم الصنف" ' +
+                    'value="' + escapeHtml(item.name || '') + '" autocomplete="off">' +
+                '<input type="number" class="xm-item-price" data-move-item-price="' + index + '" min="0" step="0.01" ' +
+                    'inputmode="decimal" dir="ltr" placeholder="0" value="' + escapeHtml(item.price === 0 || item.price ? String(item.price) : '') + '">' +
+                '<button type="button" class="xm-item-remove" data-move-item-remove="' + index + '" aria-label="حذف الصنف">×</button>' +
+                '</div>';
+        }).join('');
+    }
+
+    function renderMoveEditItems() {
+        var section = el('xmMoveItemsSection');
+        if (section) section.hidden = state.moveEditKind !== 'purchases';
+        var host = el('xmMoveItemRows');
+        if (host && state.moveEditKind === 'purchases') host.innerHTML = moveItemRowsHtml(state.moveEditItems);
+        var total = el('xmMoveItemsTotal');
+        if (total) {
+            var sum = round2(state.moveEditItems.reduce(function (acc, item) { return acc + Math.max(0, num(item.price) || 0); }, 0));
+            total.textContent = sum > 0 ? amountIn(state.moveEditCurrency === 'secondary' ? 'secondary' : 'primary', sum) : '';
+            if (sum > 0 && el('xmMoveAmount')) el('xmMoveAmount').value = String(sum);
+        }
+        var group = el('xmMoveKinds');
+        if (group) {
+            Array.prototype.forEach.call(group.querySelectorAll('[data-move-kind]'), function (button) {
+                var active = button.getAttribute('data-move-kind') === state.moveEditKind;
+                button.classList.toggle('is-active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+    }
+
+    function openMoveEdit(movementId) {
+        var movement = movementById(movementId);
+        if (!movement) return;
+        var customer = state.customers.filter(function (entry) { return entry.id === state.openCustomerId; })[0];
+        var kind = movement.kind || 'sale';
+        var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
+        var unit = currencyUnit(currency);
+        state.moveEditId = movementId;
+        state.moveEditCurrency = currency;
+        state.moveEditKind = movement.debtKind === 'purchases' ? 'purchases' : 'cash';
+        state.moveEditItems = Array.isArray(movement.items) && movement.items.length
+            ? movement.items.map(function (item) { return { name: item.name || '', price: item.price || '' }; })
+            : [{ name: '', price: '' }];
+        var when = new Date(num(movement.timestamp) || Date.now());
+        var dateValue = when.getFullYear() + '-' + String(when.getMonth() + 1).padStart(2, '0') + '-' + String(when.getDate()).padStart(2, '0');
+        var isPayment = kind === 'payment';
+        var title = el('xmMoveEditTitle');
+        if (title) title.textContent = isPayment ? 'تعديل سداد' : 'تعديل دين';
+        var who = el('xmMoveEditCustomer');
+        if (who) who.textContent = customer ? customer.name : '';
+        var body = el('xmMoveEditBody');
+        if (!body) return;
+        var html = [];
+        html.push('<form id="xmMoveEditForm" class="xm-form" novalidate>');
+        if (!isPayment) {
+            html.push('  <section class="xm-form-section">');
+            html.push('    <span class="xm-form-label">نوع الدين</span>');
+            html.push('    <div class="xm-opening-kinds" id="xmMoveKinds" role="group" aria-label="نوع الدين">');
+            html.push('      <button type="button" data-move-kind="cash">نقدي</button>');
+            html.push('      <button type="button" data-move-kind="purchases">مشتريات</button>');
+            html.push('    </div>');
+            html.push('  </section>');
+        }
+        html.push('  <section class="xm-form-section">');
+        html.push('    <label class="xm-form-label" for="xmMoveAmount">المبلغ <span class="xm-form-unit">' + escapeHtml(unit) + '</span></label>');
+        html.push('    <input id="xmMoveAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" ' +
+            'value="' + escapeHtml(String(isPayment ? Math.abs(num(movement.paidDelta)) : Math.abs(num(movement.totalDelta)))) + '" required>');
+        html.push('  </section>');
+        if (!isPayment) {
+            html.push('  <section class="xm-form-section" id="xmMoveItemsSection">');
+            html.push('    <div class="xm-form-section-head"><span class="xm-form-label">الأصناف</span><span id="xmMoveItemsTotal" class="xm-form-unit"></span></div>');
+            html.push('    <div id="xmMoveItemRows" class="xm-item-rows"></div>');
+            html.push('    <button type="button" class="xm-item-add" id="xmMoveAddItem"><i class="fas fa-plus" aria-hidden="true"></i> إضافة صنف</button>');
+            html.push('  </section>');
+        }
+        if (isPayment) {
+            html.push('  <section class="xm-form-section">');
+            html.push('    <label class="xm-form-label" for="xmMoveMethod">طريقة الدفع</label>');
+            html.push('    <select id="xmMoveMethod"></select>');
+            html.push('  </section>');
+        }
+        html.push('  <section class="xm-form-section">');
+        html.push('    <label class="xm-form-label" for="xmMoveDate">التاريخ</label>');
+        html.push('    <input id="xmMoveDate" type="date" value="' + dateValue + '">');
+        html.push('    <label class="xm-form-label" for="xmMoveNote">ملاحظة <span class="xm-form-unit">اختياري</span></label>');
+        html.push('    <input id="xmMoveNote" type="text" maxlength="200" value="' + escapeHtml(movement.note || '') + '" autocomplete="off">');
+        html.push('  </section>');
+        html.push('  <p class="xm-error" id="xmMoveError" role="alert"></p>');
+        html.push('  <div class="xm-form-actions"><button class="primary-button" type="submit">حفظ التعديل</button></div>');
+        html.push('</form>');
+        body.innerHTML = html.join('');
+        if (isPayment && el('xmMoveMethod')) {
+            renderMethodOptions(el('xmMoveMethod'), movement.methodId || defaultPaymentMethodId(), currency);
+        }
+        renderMoveEditItems();
+        openModal('xmMoveEditModal');
+    }
+
+    function readMoveItems() {
+        return (state.moveEditItems || []).map(function (item) {
+            return { name: String(item.name || '').trim(), price: round2(num(item.price)) };
+        }).filter(function (item) { return item.name || item.price > 0; });
+    }
+
+    async function saveMoveEdit(event) {
+        if (event) event.preventDefault();
+        var movement = movementById(state.moveEditId);
+        var error = el('xmMoveError');
+        if (error) error.textContent = '';
+        if (!movement) return;
+        var form = el('xmMoveEditForm');
+        var button = form ? form.querySelector('button[type="submit"]') : null;
+        if (button) button.disabled = true;
+        var currency = state.moveEditCurrency === 'secondary' ? 'secondary' : 'primary';
+        try {
+            if ((movement.kind || '') === 'opening') {
+                var items = state.moveEditKind === 'purchases' ? readMoveItems() : [];
+                var itemsTotal = round2(items.reduce(function (acc, item) { return acc + Math.max(0, num(item.price) || 0); }, 0));
+                var amount = itemsTotal > 0 ? itemsTotal : num(el('xmMoveAmount').value);
+                if (!(amount > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
+                var value = roundAmount(currency, round2(amount));
+                await applyMovement(Object.assign({}, movement, {
+                    debtKind: state.moveEditKind,
+                    items: items,
+                    totalDelta: value,
+                    paidDelta: 0,
+                    balanceDelta: value,
+                    timestamp: moveEditTimestamp(),
+                    note: String(el('xmMoveNote').value || '').trim(),
+                    updatedAt: Date.now()
+                }));
+                await auditAction('updated', 'customerDebt', movement.customerId, 'تعديل دين — ' + amountIn(currency, value));
+            } else {
+                var after = movement.balancesAfter || {};
+                var balanceAfter = after[currency] !== undefined ? num(after[currency]) : num(movement.balanceAfter);
+                var balanceBefore = round2(balanceAfter - num(movement.balanceDelta));
+                var paid = roundAmount(currency, round2(num(el('xmMoveAmount').value)));
+                if (!(paid > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
+                if (paid > balanceBefore + 0.005) {
+                    throw new Error('المبلغ أكبر من الدين المتبقي قبل هذا السداد (' + amountIn(currency, balanceBefore) + ').');
+                }
+                var methodId = el('xmMoveMethod') ? el('xmMoveMethod').value : movement.methodId;
+                await applyMovement(Object.assign({}, movement, {
+                    totalDelta: 0,
+                    paidDelta: paid,
+                    balanceDelta: -paid,
+                    closesBalance: false,
+                    settlementDifference: 0,
+                    methodId: methodId,
+                    methodName: paymentMethodName(methodId),
+                    timestamp: moveEditTimestamp(),
+                    note: String(el('xmMoveNote').value || '').trim(),
+                    updatedAt: Date.now()
+                }));
+                await auditAction('updated', 'customerPayment', movement.customerId, 'تعديل سداد — ' + amountIn(currency, paid));
+            }
+            closeModal('xmMoveEditModal');
+            notify('تم حفظ التعديل.');
+            if (state.openCustomerId) loadLedger(state.openCustomerId);
+        } catch (editError) {
+            if (error) error.textContent = editError && editError.message ? editError.message : 'تعذر حفظ التعديل.';
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
+    async function deleteMovement(movementId) {
+        var movement = movementById(movementId);
+        if (!movement) return;
+        var isPayment = (movement.kind || '') === 'payment';
+        var question = isPayment
+            ? 'حذف هذا السداد نهائيًا؟ سيُعاد الدين إلى رصيد الزبون.'
+            : 'حذف هذا الدين نهائيًا من حساب الزبون؟';
+        if (!window.confirm(question)) return;
+        try {
+            await removeMovement(movementId);
+            await auditAction('deleted', isPayment ? 'customerPayment' : 'customerDebt', movement.customerId,
+                'حذف ' + (isPayment ? 'سداد' : 'دين'));
+            notify('تم حذف الحركة.');
+            if (state.openCustomerId) loadLedger(state.openCustomerId);
+        } catch (error) {
+            notify(error && error.message ? error.message : 'تعذر حذف الحركة.');
+        }
+    }
+
+    function openRecordsForMovement() {
+        closeModal('xmMoveEditModal');
+        closeModal('customerDetailModal');
+        closeModal('customersModal');
+        var button = el('recordsButton');
+        if (button) button.click();
     }
 
     function openPayment(customerId) {
@@ -2795,6 +3066,21 @@
                 }
                 return;
             }
+            var editMove = event.target.closest('[data-xm-move-edit]');
+            if (editMove) {
+                openMoveEdit(editMove.getAttribute('data-xm-move-edit'));
+                return;
+            }
+            var deleteMove = event.target.closest('[data-xm-move-delete]');
+            if (deleteMove) {
+                deleteMovement(deleteMove.getAttribute('data-xm-move-delete'));
+                return;
+            }
+            var recordsMove = event.target.closest('[data-xm-move-records]');
+            if (recordsMove) {
+                openRecordsForMovement(recordsMove.getAttribute('data-xm-move-records'));
+                return;
+            }
             var openingBtn = event.target.closest('[data-xm-opening]');
             if (openingBtn) {
                 openOpening(openingBtn.getAttribute('data-xm-opening'));
@@ -2981,6 +3267,49 @@
             }
         });
 
+        if (el('xmMoveEditBody')) {
+            el('xmMoveEditBody').addEventListener('click', function (event) {
+                var kindButton = event.target.closest('[data-move-kind]');
+                if (kindButton) {
+                    state.moveEditKind = kindButton.getAttribute('data-move-kind') === 'purchases' ? 'purchases' : 'cash';
+                    renderMoveEditItems();
+                    return;
+                }
+                var removeItem = event.target.closest('[data-move-item-remove]');
+                if (removeItem) {
+                    state.moveEditItems.splice(Number(removeItem.getAttribute('data-move-item-remove')), 1);
+                    if (!state.moveEditItems.length) state.moveEditItems = [{ name: '', price: '' }];
+                    renderMoveEditItems();
+                    return;
+                }
+                if (event.target.closest('#xmMoveAddItem')) {
+                    state.moveEditItems.push({ name: '', price: '' });
+                    renderMoveEditItems();
+                    var rows = el('xmMoveItemRows');
+                    var last = rows ? rows.querySelector('.xm-item-row:last-child .xm-item-name') : null;
+                    if (last) last.focus();
+                }
+            });
+            el('xmMoveEditBody').addEventListener('input', function (event) {
+                var nameField = event.target.closest('[data-move-item-name]');
+                var priceField = event.target.closest('[data-move-item-price]');
+                if (nameField) {
+                    var nameIndex = Number(nameField.getAttribute('data-move-item-name'));
+                    if (state.moveEditItems[nameIndex]) state.moveEditItems[nameIndex].name = nameField.value;
+                } else if (priceField) {
+                    var priceIndex = Number(priceField.getAttribute('data-move-item-price'));
+                    if (state.moveEditItems[priceIndex]) state.moveEditItems[priceIndex].price = priceField.value;
+                } else {
+                    return;
+                }
+                var sum = round2(state.moveEditItems.reduce(function (acc, item) { return acc + Math.max(0, num(item.price) || 0); }, 0));
+                var total = el('xmMoveItemsTotal');
+                if (total) total.textContent = sum > 0 ? amountIn(state.moveEditCurrency === 'secondary' ? 'secondary' : 'primary', sum) : '';
+                if (sum > 0 && el('xmMoveAmount')) el('xmMoveAmount').value = String(sum);
+            });
+            el('xmMoveEditBody').addEventListener('submit', function (event) { saveMoveEdit(event); });
+        }
+
         if (el('xmOpeningKinds')) {
             el('xmOpeningKinds').addEventListener('click', function (event) {
                 var button = event.target.closest('[data-xm-debt-kind]');
@@ -2995,7 +3324,7 @@
                 state.openingItems.push({ name: '', price: '' });
                 renderOpeningItems();
                 var rows = el('xmOpeningItemRows');
-                var last = rows ? rows.querySelector('.xm-opening-item:last-child .xm-opening-item-name') : null;
+                var last = rows ? rows.querySelector('.xm-item-row:last-child .xm-item-name') : null;
                 if (last) last.focus();
             });
         }
