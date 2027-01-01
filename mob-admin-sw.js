@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v750';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v751';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -26,7 +26,7 @@ const APP_SHELL = [
     'css/customers.css?v=expenses-reports-1',
     './css/mob-admin.css?v=reports-shell-1',
     './css/inventory-count.css?v=inventory-count-fast-feedback-2',
-    './css/reports.css?v=expenses-reports-1',
+    './css/reports.css?v=expenses-reports-2',
     './css/balance-verification.css?v=guest-history-1',
     './js/mob-admin-helpers.js?v=rack-number-normalization-1',
     './js/mob-admin-helpers.js?v=reports-profit-helpers-1',

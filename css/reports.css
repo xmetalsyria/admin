@@ -562,3 +562,30 @@
 .reports-profit-reconcile span { color: var(--muted); }
 .reports-profit-reconcile strong { font-weight: 800; direction: ltr; }
 .reports-profit-reconcile .reports-reconcile-sign { color: var(--muted); font-weight: 800; }
+
+/* phone: every period and every tab stays visible instead of scrolling out of view */
+@media (max-width: 620px) {
+    .reports-period-picker {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        overflow: visible;
+    }
+    .reports-period-picker button {
+        padding-inline: 2px;
+        min-height: 40px;
+        font-size: .68rem;
+    }
+    .reports-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        overflow: visible;
+        gap: 4px;
+    }
+    .reports-tabs button {
+        flex: none;
+        min-height: 44px;
+        padding: 2px 3px;
+        font-size: .66rem;
+        line-height: 1.15;
+    }
+}
