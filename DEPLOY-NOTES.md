@@ -51,3 +51,23 @@ Both new indexes were required by the operations-log and purchase-invoice
 queries; before them those screens failed with "The query requires an index".
 All twelve query shapes the app runs were executed against the live project
 afterwards and passed.
+
+## Known deploy hazard: two Pages deployments race
+
+`pages build and deployment` (GitHub's own build from the branch) and
+`Deploy Idara to GitHub Pages` (`.github/workflows/deploy-pages.yml`) both run on
+every push to main, and whichever finishes last decides what is served.
+
+The workflow's assemble step copies only `index.html manifest.json mob-admin-sw.js
+css fonts icons js`, so its artifact has no `reports.html` and no
+`inventory-count.html`. When that deployment wins, both pages answer 404 even
+though they are in the repository.
+
+Fix (needs a token with `workflow` scope to push, kept in
+`/workspace/workflow-fix-pages-all-html.patch`): copy every top-level html file,
+
+    cp *.html manifest.json mob-admin-sw.js _site/
+
+Until that lands, after each deploy check `reports.html` and
+`inventory-count.html`; if they 404, re-run the `pages build and deployment` run
+for the same commit so the complete site is deployed last.
