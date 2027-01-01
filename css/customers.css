@@ -682,6 +682,11 @@
 }
 
 /* ---------- expenses window: built for a phone screen first ---------- */
+/* The app's global label/input rules add margins that double the field spacing
+   on a phone, so the expense fields set their own. */
+.xm-expense-field { margin: 0; }
+.xm-expense-field > input,
+.xm-expense-field > select { margin: 0; }
 .xm-expense-add {
     width: 100%;
     min-height: 48px;
@@ -689,7 +694,7 @@
     margin: 0 0 16px;
 }
 .xm-expense-form { display: grid; gap: 12px; }
-.xm-expense-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.xm-expense-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .xm-expense-field { display: grid; gap: 6px; min-width: 0; }
 .xm-expense-field > span { font-size: .76rem; font-weight: 800; color: var(--muted); }
 .xm-expense-field input,
