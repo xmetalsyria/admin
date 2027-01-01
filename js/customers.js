@@ -660,8 +660,12 @@
         summary.totalPaid = summary.byCurrency.primary.paid;
         summary.balance = summary.byCurrency.primary.balance;
 
-        if (hasAnyDebt(summary) && !summary.oldestDebtAt) summary.oldestDebtAt = num(movement.timestamp);
+        var movementStamp = num(movement.timestamp);
         if (!hasAnyDebt(summary)) summary.oldestDebtAt = 0;
+        else if (sign > 0 && num(movement.balanceDelta) > 0 && movementStamp) {
+            // a debt added with an older date is now the oldest one still open
+            summary.oldestDebtAt = summary.oldestDebtAt ? Math.min(summary.oldestDebtAt, movementStamp) : movementStamp;
+        } else if (!summary.oldestDebtAt) summary.oldestDebtAt = movementStamp;
 
         CURRENCIES.forEach(function (code) {
             totals.debt[code] = round2(totals.debt[code] + sign * (code === currency ? num(movement.balanceDelta) : 0) +
@@ -1408,9 +1412,9 @@
         '<div class="modal-backdrop xm-backdrop" id="xmOpeningModal" hidden>',
         '  <section class="modal xm-modal" role="dialog" aria-modal="true" aria-labelledby="xmOpeningTitle">',
         '    <button class="close-button" data-xm-close="xmOpeningModal" type="button" aria-label="إغلاق">×</button>',
-        '    <header class="xm-head"><div><p class="eyebrow">ترحيل</p><h2 id="xmOpeningTitle">دين سابق</h2></div></header>',
+        '    <header class="xm-head"><div><p class="eyebrow">دين</p><h2 id="xmOpeningTitle">إضافة دين</h2></div></header>',
         '    <p class="xm-pay-customer" id="xmOpeningCustomer"></p>',
-        '    <p class="xm-opening-hint">دين من دفتر قديم قبل استخدام التطبيق. يُضاف إلى رصيد الزبون وإجمالي الديون، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
+        '    <p class="xm-opening-hint">لدين قديم من دفترك قبل استخدام التطبيق. يُضاف إلى رصيد الزبون وإجمالي الديون فقط، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
         '    <form id="xmOpeningForm" class="xm-form" novalidate>',
         '      <div class="xm-amount-head">',
         '        <label for="xmOpeningAmount">المبلغ</label>',
@@ -1424,7 +1428,7 @@
         '      <label for="xmOpeningNote">ملاحظة <span class="xm-optional">اختياري</span></label>',
         '      <input id="xmOpeningNote" type="text" maxlength="200" placeholder="مثال: دفتر قديم" autocomplete="off">',
         '      <p class="xm-error" id="xmOpeningError" role="alert"></p>',
-        '      <button class="primary-button" type="submit">تسجيل الدين السابق</button>',
+        '      <button class="primary-button" type="submit">إضافة الدين</button>',
         '    </form>',
         '  </section>',
         '</div>',
@@ -1606,7 +1610,7 @@
             hasDebt
                 ? '  <button class="xm-action is-primary" data-xm-jump-settle="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i> تسجيل سداد</button>'
                 : '  <button class="xm-action is-primary" type="button" disabled><i class="fas fa-circle-check" aria-hidden="true"></i> لا دين مستحق</button>',
-            '  <button class="xm-action" data-xm-opening="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> دين سابق</button>',
+            '  <button class="xm-action" data-xm-opening="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> إضافة دين</button>',
             '  <button class="xm-action" data-xm-edit="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>',
             '  <button class="xm-action" data-xm-export="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-file-image" aria-hidden="true"></i> تصدير الكشف</button>',
             '  <button class="xm-action is-danger" data-xm-delete="' + escapeHtml(customer.id) + '" type="button"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button>',
@@ -2855,10 +2859,10 @@
                     currency: openingFormCurrency()
                 });
                 closeModal('xmOpeningModal');
-                notify('تم تسجيل الدين السابق على الزبون.');
+                notify('تمت إضافة الدين إلى رصيد الزبون.');
                 if (state.openCustomerId === customerId) loadLedger(customerId);
             } catch (openingError) {
-                error.textContent = openingError && openingError.message ? openingError.message : 'تعذر تسجيل الدين السابق.';
+                error.textContent = openingError && openingError.message ? openingError.message : 'تعذر إضافة الدين.';
             } finally {
                 submit.disabled = false;
             }
