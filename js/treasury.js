@@ -164,7 +164,7 @@
             var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
             var amount = Math.abs(num(movement.amount));
             if (!amount) return;
-            if (movement.type === 'withdrawal') {
+            if (movement.type === 'withdrawal' || movement.type === 'expense') {
                 if (buckets[movement.fromMethodId]) buckets[movement.fromMethodId][currency] -= amount;
             } else if (movement.type === 'transfer') {
                 if (buckets[movement.fromMethodId]) buckets[movement.fromMethodId][currency] -= amount;
@@ -287,6 +287,19 @@
                     effect: -amount,
                     amount: amount,
                     title: 'سحب',
+                    detail: methodName(movement.fromMethodId),
+                    note: movement.note || ''
+                });
+            } else if (movement.type === 'expense') {
+                entries.push({
+                    manual: true,
+                    id: movement.id,
+                    kind: 'expense',
+                    timestamp: num(movement.timestamp),
+                    currency: currency,
+                    effect: -amount,
+                    amount: amount,
+                    title: 'مصروف: ' + (movement.name || 'مصروف'),
                     detail: methodName(movement.fromMethodId),
                     note: movement.note || ''
                 });
@@ -525,9 +538,9 @@
         state.movements = state.movements.filter(function (entry) { return entry.id !== id; });
         var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
         var from = methodById(movement.fromMethodId);
+        var label = movement.type === 'transfer' ? 'تحويل' : (movement.type === 'expense' ? 'مصروف' : 'سحب');
         await recordActivity('deleted', movement.type, id,
-            'حذف ' + (movement.type === 'transfer' ? 'تحويل' : 'سحب') + ' ' + amountText(currency, movement.amount) +
-            (from ? ' — ' + from.name : ''));
+            'حذف ' + label + ' ' + amountText(currency, movement.amount) + (from ? ' — ' + from.name : ''));
         render();
         notify('تم حذف الحركة.');
     }
