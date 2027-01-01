@@ -765,3 +765,81 @@
     font-size: .76rem;
     line-height: 1.65;
 }
+
+/* add a debt: the type selector and the optional item lines */
+.xm-opening-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: .82rem;
+    font-weight: 800;
+}
+.xm-opening-kinds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    margin-bottom: 12px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-2, rgba(255, 255, 255, .04));
+}
+.xm-opening-kinds button {
+    min-height: 42px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: .82rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+.xm-opening-kinds button.is-active { background: var(--green-bg); color: var(--green); }
+.xm-opening-items { margin: 0 0 12px; }
+.xm-opening-items-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: .78rem;
+    font-weight: 700;
+}
+.xm-opening-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px 34px;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.xm-opening-item input {
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+}
+.xm-opening-item-remove {
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--danger);
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.xm-opening-add-item {
+    width: 100%;
+    min-height: 44px;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: .82rem;
+    font-weight: 800;
+    cursor: pointer;
+}

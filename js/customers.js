@@ -47,6 +47,8 @@
         paymentCurrency: 'primary',
         settleRemainder: false,
         openingCurrency: 'primary',
+        openingKind: 'cash',
+        openingItems: [],
         unsubscribers: [],
         selection: {
             invoice: { dirty: false, customerId: '', type: 'cash', paidAmount: '', methodId: '', currency: 'primary' },
@@ -1414,8 +1416,13 @@
         '    <button class="close-button" data-xm-close="xmOpeningModal" type="button" aria-label="إغلاق">×</button>',
         '    <header class="xm-head"><div><p class="eyebrow">دين</p><h2 id="xmOpeningTitle">إضافة دين</h2></div></header>',
         '    <p class="xm-pay-customer" id="xmOpeningCustomer"></p>',
-        '    <p class="xm-opening-hint">دين قديم من دفترك قبل استخدام التطبيق. يُضاف إلى رصيد الزبون وإجمالي الديون فقط، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
+        '    <p class="xm-opening-hint">دين على الزبون: مبلغ أقرضته إياه، أو مشتريات أخذها بالدين. يُضاف إلى رصيد الزبون وإجمالي الديون فقط، ولا يُحسب مبيعات ولا يحرّك الخزينة.</p>',
         '    <form id="xmOpeningForm" class="xm-form" novalidate>',
+        '      <span class="xm-opening-label">نوع الدين</span>',
+        '      <div class="xm-opening-kinds" id="xmOpeningKinds" role="group" aria-label="نوع الدين">',
+        '        <button type="button" data-xm-debt-kind="cash" class="is-active" aria-pressed="true">نقدي</button>',
+        '        <button type="button" data-xm-debt-kind="purchases" aria-pressed="false">مشتريات</button>',
+        '      </div>',
         '      <div class="xm-amount-head">',
         '        <label for="xmOpeningAmount">المبلغ</label>',
         '        <button type="button" class="xm-currency-switch" id="xmOpeningCurrencyToggle" hidden aria-label="تبديل عملة الدين" title="تبديل عملة الدين">',
@@ -1423,7 +1430,13 @@
         '        </button>',
         '      </div>',
         '      <input id="xmOpeningAmount" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required>',
-        '      <label for="xmOpeningDate">تاريخ الدين</label>',
+        '      <section class="xm-opening-items" id="xmOpeningItems" hidden>',
+        '        <div class="xm-opening-items-head"><span>الأصناف</span><span id="xmOpeningItemsTotal"></span></div>',
+        '        <div class="xm-opening-item-rows" id="xmOpeningItemRows"></div>',
+        '        <button type="button" class="xm-opening-add-item" id="xmOpeningAddItem">',
+        '          <i class="fas fa-plus" aria-hidden="true"></i> إضافة صنف</button>',
+        '      </section>',
+        '      <label for="xmOpeningDate">التاريخ</label>',
         '      <input id="xmOpeningDate" type="date">',
         '      <label for="xmOpeningNote">ملاحظة <span class="xm-optional">اختياري</span></label>',
         '      <input id="xmOpeningNote" type="text" maxlength="200" placeholder="مثال: دفتر قديم" autocomplete="off">',
@@ -1669,7 +1682,7 @@
             var isCancel = kind === 'cancel';
             var isOpening = kind === 'opening';
             var isPartial = !isPayment && !isCancel && !isOpening && movement.paymentType === 'partial';
-            var label = isOpening ? 'دين سابق'
+            var label = isOpening ? 'دين'
                 : isPayment ? 'سداد'
                 : isCancel ? 'إلغاء بيع'
                 : isPartial ? 'بيع جزئي'
@@ -1681,7 +1694,9 @@
             var items = Array.isArray(movement.items) ? movement.items : [];
             var itemsText = items.map(function (item) {
                 var quantity = num(item.quantity);
-                return escapeHtml(item.name) + (quantity > 1 ? ' × ' + numberText(quantity) : '');
+                var price = isOpening ? num(item.price) : 0;
+                return escapeHtml(item.name) + (quantity > 1 ? ' × ' + numberText(quantity) : '') +
+                    (price > 0 ? ' (' + escapeHtml(amountIn(currency, price)) + ')' : '');
             }).join(' · ');
 
             // Amount: what actually changed hands, in the currency it happened in.
@@ -1706,6 +1721,10 @@
                     ' — المتبقي <strong class="is-debt">' + escapeHtml(amountIn(currency, remaining)) + '</strong></p>';
             }
 
+            var kindChip = isOpening && movement.debtKind
+                ? '<span class="xm-ledger-chip"><i class="fas fa-' + (movement.debtKind === 'purchases' ? 'bag-shopping' : 'coins') + '" aria-hidden="true"></i>' +
+                  (movement.debtKind === 'purchases' ? 'مشتريات' : 'نقدي') + '</span>'
+                : '';
             var methodChip = movement.methodName
                 ? '<span class="xm-ledger-chip"><i class="fas fa-wallet" aria-hidden="true"></i>' + escapeHtml(movement.methodName) + '</span>'
                 : '';
@@ -1734,6 +1753,7 @@
                 splitLine,
                 '  <div class="xm-ledger-facts">',
                 '    <span class="xm-ledger-when"><i class="fas fa-clock" aria-hidden="true"></i>' + formatDate(movement.timestamp) + '</span>',
+                kindChip,
                 methodChip,
                 invoiceChip,
                 '  </div>',
@@ -1998,6 +2018,59 @@
         if (label) label.textContent = openingFormCurrency() === 'secondary' ? settings.name : '$';
     }
 
+    function openingItemsTotal() {
+        return round2(state.openingItems.reduce(function (sum, item) {
+            return sum + Math.max(0, num(item.price) || 0);
+        }, 0));
+    }
+
+    function renderOpeningItems() {
+        var host = el('xmOpeningItems');
+        var rows = el('xmOpeningItemRows');
+        var total = el('xmOpeningItemsTotal');
+        var purchases = state.openingKind === 'purchases';
+        if (host) host.hidden = !purchases;
+        if (!purchases) return;
+        if (!state.openingItems.length) state.openingItems = [{ name: '', price: '' }];
+        if (rows) {
+            rows.innerHTML = state.openingItems.map(function (item, index) {
+                return '<div class="xm-opening-item">' +
+                    '<input class="xm-opening-item-name" data-item-name="' + index + '" type="text" maxlength="80" ' +
+                        'placeholder="اسم الصنف" value="' + escapeHtml(item.name || '') + '" autocomplete="off">' +
+                    '<input class="xm-opening-item-price" data-item-price="' + index + '" type="number" min="0" step="0.01" ' +
+                        'inputmode="decimal" dir="ltr" placeholder="0" value="' + escapeHtml(item.price === 0 || item.price ? String(item.price) : '') + '">' +
+                    '<button type="button" class="xm-opening-item-remove" data-xm-remove-item="' + index + '" aria-label="حذف الصنف">×</button>' +
+                    '</div>';
+            }).join('');
+        }
+        var sum = openingItemsTotal();
+        if (total) total.textContent = sum > 0 ? amountIn(openingFormCurrency(), sum) : '';
+        var amount = el('xmOpeningAmount');
+        if (amount && sum > 0) amount.value = String(sum);
+    }
+
+    function renderOpeningKind() {
+        var group = el('xmOpeningKinds');
+        if (group) {
+            Array.prototype.forEach.call(group.querySelectorAll('[data-xm-debt-kind]'), function (button) {
+                var active = button.getAttribute('data-xm-debt-kind') === state.openingKind;
+                button.classList.toggle('is-active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+        renderOpeningItems();
+    }
+
+    function readOpeningItems() {
+        var rows = el('xmOpeningItemRows');
+        if (!rows) return [];
+        return state.openingItems.map(function (item) {
+            return { name: String(item.name || '').trim(), price: round2(num(item.price)) };
+        }).filter(function (item) {
+            return item.name || item.price > 0;
+        });
+    }
+
     function openOpening(customerId) {
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
         if (!customer) return;
@@ -2008,7 +2081,10 @@
         el('xmOpeningCustomer').textContent = customer.name;
         el('xmOpeningDate').value = new Date().toISOString().slice(0, 10);
         state.openingCurrency = displayCurrency().enabled ? 'secondary' : 'primary';
+        state.openingKind = 'cash';
+        state.openingItems = [];
         renderOpeningForm();
+        renderOpeningKind();
         openModal('xmOpeningModal');
         window.setTimeout(function () { el('xmOpeningAmount').focus(); }, 60);
     }
@@ -2026,7 +2102,10 @@
         var opts = options || {};
         var settings = displayCurrency();
         var currency = opts.currency === 'secondary' && settings.enabled ? 'secondary' : 'primary';
-        var value = roundAmount(currency, round2(amount));
+        var debtKind = opts.debtKind === 'purchases' ? 'purchases' : 'cash';
+        var items = debtKind === 'purchases' ? (Array.isArray(opts.items) ? opts.items : []) : [];
+        var itemsTotal = round2(items.reduce(function (sum, item) { return sum + Math.max(0, num(item.price) || 0); }, 0));
+        var value = roundAmount(currency, round2(itemsTotal > 0 ? itemsTotal : amount));
         if (!customerId) throw new Error('اختر الزبون أولًا.');
         if (!(value > 0)) throw new Error('أدخل مبلغًا أكبر من صفر.');
         var customer = state.customers.find(function (entry) { return entry.id === customerId; });
@@ -2035,7 +2114,7 @@
         if (context && context.recordActivity) {
             try {
                 await context.recordActivity('created', 'customerDebt', customerId,
-                    'دين سابق على «' + customer.name + '» — ' + amountIn(currency, value), null, {
+                    'دين ' + (debtKind === 'purchases' ? 'مشتريات' : 'نقدي') + ' على «' + customer.name + '» — ' + amountIn(currency, value), null, {
                         customerId: customerId,
                         currency: currency,
                         amount: value
@@ -2049,6 +2128,11 @@
             customerId: customerId,
             kind: 'opening',
             type: 'openingDebt',
+            debtKind: debtKind,
+            items: items,
+            // both debt types are reference-only by decision: they change the
+            // customer's balance and the debts total, and never the treasury or the
+            // sales analytics
             currency: currency,
             totalDelta: value,
             paidDelta: 0,
@@ -2118,7 +2202,7 @@
         state.ledger.slice().reverse().forEach(function (movement) {
             var isPayment = movement.kind === 'payment';
             var isCancel = movement.kind === 'cancel';
-            var label = movement.kind === 'opening' ? 'دين سابق'
+            var label = movement.kind === 'opening' ? 'دين'
                 : isPayment ? 'سداد' : isCancel ? 'إلغاء بيع' : (movement.paymentType === 'partial' ? 'بيع جزئي' : (movement.paymentType === 'debt' ? 'بيع بالدين' : 'بيع نقدي'));
             var amount = isPayment ? num(movement.paidDelta) : num(movement.totalDelta);
             lines.push('• ' + formatDay(movement.timestamp) + ' — ' + label + ': ' + money(amount) +
@@ -2165,7 +2249,7 @@
         var isCancel = movement.kind === 'cancel';
         var currency = movement.currency === 'secondary' ? 'secondary' : 'primary';
         var label = movement.kind === 'opening'
-            ? 'دين سابق'
+            ? 'دين'
             : isPayment
                 ? 'سداد'
                 : isCancel
@@ -2883,7 +2967,9 @@
             submit.disabled = true;
             try {
                 await recordOpeningDebt(customerId, num(el('xmOpeningAmount').value), el('xmOpeningNote').value, openingTimestamp(), {
-                    currency: openingFormCurrency()
+                    currency: openingFormCurrency(),
+                    debtKind: state.openingKind,
+                    items: readOpeningItems()
                 });
                 closeModal('xmOpeningModal');
                 notify('تمت إضافة الدين إلى رصيد الزبون.');
@@ -2894,6 +2980,52 @@
                 submit.disabled = false;
             }
         });
+
+        if (el('xmOpeningKinds')) {
+            el('xmOpeningKinds').addEventListener('click', function (event) {
+                var button = event.target.closest('[data-xm-debt-kind]');
+                if (!button) return;
+                state.openingKind = button.getAttribute('data-xm-debt-kind') === 'purchases' ? 'purchases' : 'cash';
+                renderOpeningKind();
+            });
+        }
+
+        if (el('xmOpeningAddItem')) {
+            el('xmOpeningAddItem').addEventListener('click', function () {
+                state.openingItems.push({ name: '', price: '' });
+                renderOpeningItems();
+                var rows = el('xmOpeningItemRows');
+                var last = rows ? rows.querySelector('.xm-opening-item:last-child .xm-opening-item-name') : null;
+                if (last) last.focus();
+            });
+        }
+
+        if (el('xmOpeningItemRows')) {
+            el('xmOpeningItemRows').addEventListener('input', function (event) {
+                var nameField = event.target.closest('[data-item-name]');
+                var priceField = event.target.closest('[data-item-price]');
+                if (nameField) {
+                    var nameIndex = Number(nameField.getAttribute('data-item-name'));
+                    if (state.openingItems[nameIndex]) state.openingItems[nameIndex].name = nameField.value;
+                } else if (priceField) {
+                    var priceIndex = Number(priceField.getAttribute('data-item-price'));
+                    if (state.openingItems[priceIndex]) state.openingItems[priceIndex].price = priceField.value;
+                } else {
+                    return;
+                }
+                // keep the cursor where it is: only the total and the amount follow
+                var sum = openingItemsTotal();
+                var total = el('xmOpeningItemsTotal');
+                if (total) total.textContent = sum > 0 ? amountIn(openingFormCurrency(), sum) : '';
+                if (sum > 0) el('xmOpeningAmount').value = String(sum);
+            });
+            el('xmOpeningItemRows').addEventListener('click', function (event) {
+                var remove = event.target.closest('[data-xm-remove-item]');
+                if (!remove) return;
+                state.openingItems.splice(Number(remove.getAttribute('data-xm-remove-item')), 1);
+                renderOpeningItems();
+            });
+        }
 
         if (el('xmOpeningCurrencyToggle')) {
             el('xmOpeningCurrencyToggle').addEventListener('click', function () {
